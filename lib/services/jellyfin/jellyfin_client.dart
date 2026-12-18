@@ -67,7 +67,7 @@ String normalizeJellyfinBaseUrl(String raw) {
 /// Pure HTTP client for an already-running Jellyfin server.
 class JellyfinClient {
   static const String clientName = 'Jellyfin Media Management Tool';
-  static const String clientVersion = '1.3.4';
+  static const String clientVersion = '1.4.0';
 
   static const Duration probeTimeout = Duration(seconds: 8);
   static const Duration defaultTimeout = Duration(seconds: 15);

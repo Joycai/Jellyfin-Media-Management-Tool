@@ -9,7 +9,7 @@ Read the relevant sections of [subsystem invariants](docs/architecture/agent-inv
 - Flutter **desktop** app for Windows/macOS/Linux. There are no `android/`, `ios/` or `web/` directories — those targets are not supported, and `flutter create` scaffolding for them should not be re-added.
 - A dual-mode desktop app: the **Files** tab is a pure local file-management tool that organizes media libraries and scrapes NFO/artwork to match Jellyfin's [naming conventions](https://jellyfin.org/docs/general/server/media/naming/) (without touching Jellyfin APIs), while the **Library** tab is an Infuse-style Jellyfin client (`lib/services/jellyfin/`, `lib/widgets/library/`) connecting to an existing Jellyfin server for browsing and playback.
 - The primary workflow is **AI-driven**: point it at a folder, an LLM proposes a move/rename plan, the user reviews and edits the plan in a preview dialog, and only then does anything touch disk. Every applied batch writes an undo manifest.
-- Dart SDK `^3.14.0`. Current app version: `1.3.4+8`.
+- Dart SDK `^3.14.0`. Current app version: `1.4.0+9`.
 
 ## Common commands
 
