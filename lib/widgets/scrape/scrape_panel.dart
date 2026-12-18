@@ -139,6 +139,8 @@ class _ScrapePanelState extends State<ScrapePanel> {
   /// claiming it was auto-detected.
   bool _nfoChosen = false;
 
+  p.Context get _path => context.read<ScrapeService>().writer.fs.path;
+
   /// Switching kind retargets the NFO unless the user chose a file by hand —
   /// their pick outranks a default, but a default should follow the switch.
   /// A series is described once, by `tvshow.nfo` in the series folder, so
@@ -149,7 +151,7 @@ class _ScrapePanelState extends State<ScrapePanel> {
       if (_nfoChosen) return;
       final series = kind == NfoKind.tvShow;
       _targetDir = series
-          ? MetadataWriter.seriesDirFor(widget.targetDir)
+          ? MetadataWriter.seriesDirFor(widget.targetDir, context: _path)
           : widget.targetDir;
       _nfoFileName = series ? NfoKind.tvShow.fileName! : widget.nfoFileName;
     });
@@ -460,8 +462,8 @@ class _ScrapePanelState extends State<ScrapePanel> {
     final path = picked?.path;
     if (path == null || !mounted) return;
     setState(() {
-      _targetDir = p.dirname(path);
-      _nfoFileName = p.basename(path);
+      _targetDir = _path.dirname(path);
+      _nfoFileName = _path.basename(path);
       _nfoChosen = true;
       // tvshow.nfo is a series and movie.nfo a movie whatever the switch
       // said; `<video>.nfo` says nothing, so it keeps the user's choice.
@@ -1008,7 +1010,7 @@ class _ScrapePanelState extends State<ScrapePanel> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  p.join(_targetDir, _nfoFileName),
+                  _path.join(_targetDir, _nfoFileName),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
