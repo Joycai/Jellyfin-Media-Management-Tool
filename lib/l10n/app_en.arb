@@ -1075,5 +1075,247 @@
         "type": "String"
       }
     }
+  },
+  "secJellyfin": "Jellyfin",
+  "jfServerTitle": "Jellyfin Server",
+  "jfConnectServer": "Connect Jellyfin Server",
+  "jfConnectTitle": "Connect to Jellyfin",
+  "jfConnectSubtitle": "Sign in to an existing Jellyfin server to browse libraries and stream media.",
+  "jfServerUrl": "Server URL",
+  "jfServerUrlHint": "https://jellyfin.example.com:8920 or http://192.168.1.10:8096",
+  "jfProbeServer": "Connect",
+  "jfProbing": "Checking server…",
+  "jfServerVerified": "{name} · Jellyfin {version}",
+  "@jfServerVerified": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "jfAuthQuickConnect": "Quick Connect",
+  "jfAuthPassword": "Username & Password",
+  "jfQuickConnectGetCode": "Get Quick Connect Code",
+  "jfQuickConnectRefresh": "New Code",
+  "jfQuickConnectCopy": "Copy Code",
+  "jfQuickConnectCopied": "Code copied",
+  "jfQuickConnectWaiting": "Approve this code in Jellyfin → Dashboard / Quick Connect. Waiting for approval…",
+  "jfQuickConnectDisabled": "Quick Connect is disabled on this server. Sign in with your username and password.",
+  "jfUsername": "Username",
+  "jfPassword": "Password",
+  "jfSignIn": "Sign In",
+  "jfSigningIn": "Signing in…",
+  "jfDisconnect": "Disconnect",
+  "jfRemoveServer": "Remove",
+  "jfSwitchServer": "Switch Server",
+  "jfSavedServers": "Saved Servers",
+  "jfReauthenticate": "Sign In Again",
+  "jfSessionExpired": "Session expired for {server}. Sign in again to restore access.",
+  "@jfSessionExpired": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "jfConnectedStatus": "Connected · {server}",
+  "@jfConnectedStatus": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "jfNotConnected": "Not connected",
+  "jfSessionExpiredShort": "Session expired",
+  "jfErrInvalidUrl": "Please enter a valid http:// or https:// server address.",
+  "jfErrUnauthorized": "Incorrect username, password, or expired session.",
+  "jfErrNotFound": "Jellyfin endpoint not found. Check the server URL.",
+  "jfErrServerError": "Server returned an error ({code}).",
+  "@jfErrServerError": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "jfErrTimeout": "Connection timed out. Check that the server is reachable.",
+  "jfErrTls": "TLS certificate validation failed for this server.",
+  "jfErrNetwork": "Could not reach the Jellyfin server.",
+  "jfErrInvalidResponse": "Unexpected response from server. Is this a Jellyfin server?",
+  "jfWelcomeTitle": "Stream Your Jellyfin Library",
+  "jfWelcomeSubtitle": "Connect to an already-running Jellyfin server for an Infuse-style poster wall, multi-part & multi-version playback, and audio or subtitle track switching.",
+  "jfNavDiscover": "Discover",
+  "jfNavLibraries": "Libraries",
+  "jfNavPersonal": "My Library",
+  "jfNavContinueWatching": "Continue Watching",
+  "jfNavFavorites": "Favorites",
+  "jfHomeContinueWatching": "Continue Watching",
+  "jfHomeNextUp": "Next Up",
+  "jfHomeRecentlyAdded": "Recently Added · {name}",
+  "@jfHomeRecentlyAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "jfHomeEmpty": "No media found on this server yet.",
+  "jfHeroPlay": "Play",
+  "jfHeroResume": "Resume",
+  "jfHeroDetails": "Details",
+  "jfViewAll": "View All",
+  "jfItemsCount": "{count, plural, =0{0 items} =1{1 item} other{{count} items}}",
+  "@jfItemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "jfSearchResults": "Search · “{query}”",
+  "@jfSearchResults": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "jfSortLabel": "Sort",
+  "jfSortDateAdded": "Date Added",
+  "jfSortName": "Name",
+  "jfSortReleaseDate": "Release Date",
+  "jfSortRating": "Community Rating",
+  "jfSortRandom": "Random",
+  "jfViewGrid": "Grid",
+  "jfViewList": "List",
+  "jfFilterAll": "All",
+  "jfFilterUnwatched": "Unwatched",
+  "jfFilterWatched": "Watched",
+  "jfFilterFavorite": "Favorites",
+  "jfFilterAllGenres": "All Genres",
+  "jfGridEmpty": "No matching items found.",
+  "jfLoadMore": "Load More",
+  "jfDetailMarkWatched": "Mark Watched",
+  "jfDetailWatched": "Watched",
+  "jfDetailFavorite": "Favorite",
+  "jfDetailFavorited": "Favorited",
+  "jfDetailVersionCount": "{count} Versions",
+  "@jfDetailVersionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "jfDetailParts": "Video Parts ({count})",
+  "@jfDetailParts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "jfDetailPartLabel": "Part {number}",
+  "@jfDetailPartLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "jfDetailSeasons": "Seasons",
+  "jfDetailSpecials": "Specials",
+  "jfDetailSeasonNumber": "Season {number}",
+  "@jfDetailSeasonNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "jfDetailEpisodes": "Episodes",
+  "jfDetailSpecialFeatures": "Extras & Special Features",
+  "jfDetailCollectionItems": "Collection Items",
+  "jfDetailCast": "Cast & Crew",
+  "jfDetailSimilar": "More Like This",
+  "jfMinutes": "{minutes} min",
+  "@jfMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "jfPlayerDirectPlayBadge": "Direct Play · Local",
+  "jfPlayerDirectPlayHwBadge": "Direct Play · {hwdec}",
+  "@jfPlayerDirectPlayHwBadge": {
+    "placeholders": {
+      "hwdec": {
+        "type": "String"
+      }
+    }
+  },
+  "jfPlayerTranscodeBadge": "Server Transcode · HLS",
+  "jfPlayerTranscodeFallbackBadge": "Server Transcode · Fallback",
+  "jfPlayerAudio": "Audio",
+  "jfPlayerSubtitles": "Subtitles",
+  "jfPlayerSubtitleOff": "Off",
+  "jfPlayerSubExternal": "External",
+  "jfPlayerSubEmbedded": "Embedded",
+  "jfPlayerSubBurnIn": "Burn-in",
+  "jfPlayerQuality": "Quality",
+  "jfPlayerQualityDirectPlay": "Direct Play (Original)",
+  "jfPlayerQualityDirectTag": "Direct",
+  "jfPlayerQualityTranscodeTag": "Transcode",
+  "jfPlayerQualityOriginalLimit": "Up to 40 Mbps",
+  "jfPlayerQuality20M": "20 Mbps",
+  "jfPlayerQuality8M": "8 Mbps",
+  "jfPlayerQuality4M": "4 Mbps",
+  "jfPlayerSpeed": "Speed",
+  "jfPlayerChapters": "Chapters",
+  "jfPlayerParts": "Parts",
+  "jfPlayerEpisodes": "Episodes",
+  "jfPlayerVersion": "Version",
+  "jfPlayerNextUpTitle": "Next Up",
+  "jfPlayerNextPartTitle": "Next Part",
+  "jfPlayerPlayNow": "Play Now ({seconds}s)",
+  "@jfPlayerPlayNow": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "jfPlayerFullscreen": "Fullscreen",
+  "jfPlayerExitFullscreen": "Exit Fullscreen",
+  "jfPlayerMute": "Mute",
+  "jfPlayerUnmute": "Unmute",
+  "jfPlayerRetry": "Retry",
+  "jfPlayerNoChapters": "No chapters",
+  "jfSettingsServerCard": "Connection",
+  "jfSettingsPlaybackCard": "Playback & Transcoding",
+  "jfSettingsMaxBitrate": "Default Streaming Bitrate",
+  "jfSettingsAutoNextEpisode": "Auto-play Next Episode",
+  "jfSettingsAutoNextEpisodeHint": "Show a countdown overlay near the end of an episode.",
+  "jfSettingsAutoNextPart": "Auto-play Next Video Part",
+  "jfSettingsAutoNextPartHint": "Seamlessly advance through stacked parts (-cd1 / -part1).",
+  "jfSettingsDecodingCard": "Decoding Engine",
+  "jfSettingsPhase1Mode": "Server-side Transcoding (HLS)",
+  "jfSettingsPhase1ModeSub": "Uses Jellyfin server FFmpeg HLS transcoding for universal codec and burn-in support.",
+  "jfSettingsPhase2Mode": "Local Hardware Acceleration (Direct Play)",
+  "jfSettingsPhase2ModeSub": "Direct Play with libmpv D3D11VA / VideoToolbox / VAAPI hardware decoding and automatic HLS fallback.",
+  "jfSettingsDecodingFootnote": "Direct Play streams original files with zero server transcoding load and instant embedded track switching. Server transcoding applies automatically when Direct Play is unavailable or when a lower bitrate is selected in the player.",
+  "jfBadgeActive": "Active",
+  "jfSubtitleCount": "{count} SUB",
+  "@jfSubtitleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

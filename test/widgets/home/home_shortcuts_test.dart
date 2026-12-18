@@ -10,6 +10,8 @@ import 'package:jellyfin_media_management_tool/services/ai/ai_service.dart';
 import 'package:jellyfin_media_management_tool/services/file_browser_service.dart';
 import 'package:jellyfin_media_management_tool/services/font_service.dart';
 import 'package:jellyfin_media_management_tool/services/history_service.dart';
+import 'package:jellyfin_media_management_tool/services/jellyfin/jellyfin_auth_service.dart';
+import 'package:jellyfin_media_management_tool/services/jellyfin/jellyfin_library_service.dart';
 import 'package:jellyfin_media_management_tool/services/settings_service.dart';
 import 'package:jellyfin_media_management_tool/services/task_service.dart';
 import 'package:jellyfin_media_management_tool/services/transfer/file_clipboard.dart';
@@ -22,10 +24,17 @@ Future<void> _pumpHome(WidgetTester tester) async {
   await tester.binding.setSurfaceSize(const Size(1280, 800));
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
+  final jellyfinAuth = JellyfinAuthService();
+  final jellyfinLib = JellyfinLibraryService(auth: jellyfinAuth);
+  addTearDown(jellyfinLib.dispose);
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<SettingsService>.value(value: SettingsService()),
+        ChangeNotifierProvider<JellyfinAuthService>.value(value: jellyfinAuth),
+        ChangeNotifierProvider<JellyfinLibraryService>.value(
+          value: jellyfinLib,
+        ),
         ChangeNotifierProvider<AiProfilesService>.value(
           value: AiProfilesService(),
         ),
@@ -94,7 +103,7 @@ void main() {
 
     await _pressCtrl(tester, LogicalKeyboardKey.digit2);
 
-    expect(find.text('Coming soon'), findsOneWidget);
+    expect(find.text('Stream Your Jellyfin Library'), findsOneWidget);
   });
 
   testWidgets('a skipWhileTyping shortcut stands down inside a text field', (
@@ -107,7 +116,7 @@ void main() {
     await _pressCtrl(tester, LogicalKeyboardKey.digit2);
 
     // Still on Files: the section shortcut must not fire while typing.
-    expect(find.text('Coming soon'), findsNothing);
+    expect(find.text('Stream Your Jellyfin Library'), findsNothing);
   });
 
   testWidgets('Esc clears the search text before giving up focus', (

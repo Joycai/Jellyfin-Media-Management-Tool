@@ -53,6 +53,12 @@ TARGETS = [
         re.compile(r'(#define MyAppVersion\s*")([^"]*)(")'),
         "name",
     ),
+    # Jellyfin MediaBrowser Authorization header client version. Name only.
+    (
+        "lib/services/jellyfin/jellyfin_client.dart",
+        re.compile(r"(clientVersion\s*=\s*')([^']*)(')"),
+        "name",
+    ),
     # Documentation line in AGENTS.md. Full string inside backticks.
     (
         "AGENTS.md",

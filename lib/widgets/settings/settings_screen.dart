@@ -11,6 +11,7 @@ import '../ui/glass_surface.dart';
 import 'ai_services_screen.dart';
 import 'settings_about_section.dart';
 import 'settings_appearance_section.dart';
+import 'settings_jellyfin_section.dart';
 import 'settings_language_section.dart';
 import 'settings_paths_section.dart';
 import 'settings_privacy_section.dart';
@@ -21,6 +22,7 @@ enum _Section {
   appearance,
   language,
   paths,
+  jellyfin,
   aiServices,
   scraping,
   privacy,
@@ -49,7 +51,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// `X.Y.Z+N`. sync-version 写的就是这一处；关于页把它拆成版本与构建号两行
   /// （6.4），顶栏只显示版本名。
-  static const String _appVersion = '1.3.4+8';
+  static const String _appVersion = '1.4.0+9';
   static String get _versionName => _appVersion.split('+').first;
 
   @override
@@ -96,6 +98,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _Section.appearance => l10n.secAppearance,
     _Section.language => l10n.secLanguage,
     _Section.paths => l10n.secPaths,
+    _Section.jellyfin => l10n.secJellyfin,
     _Section.aiServices => l10n.secAiServices,
     _Section.scraping => l10n.secScraping,
     _Section.privacy => l10n.secPrivacy,
@@ -107,6 +110,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _Section.appearance => const AppearanceSection(),
     _Section.language => const LanguageSection(),
     _Section.paths => const PathsSection(),
+    _Section.jellyfin => const JellyfinSection(),
     _Section.aiServices => const _AiServicesSection(),
     _Section.scraping => const ScrapingSection(),
     _Section.privacy => const PrivacySection(),
@@ -184,6 +188,7 @@ class _Sidebar extends StatelessWidget {
           tile(_Section.appearance, Icons.palette_outlined, l10n.secAppearance),
           tile(_Section.language, Icons.public, l10n.secLanguage),
           tile(_Section.paths, Icons.folder_special_outlined, l10n.secPaths),
+          tile(_Section.jellyfin, Icons.live_tv_rounded, l10n.secJellyfin),
           tile(
             _Section.aiServices,
             Icons.bubble_chart_outlined,

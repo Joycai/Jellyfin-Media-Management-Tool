@@ -90,6 +90,7 @@ class VersionSyncTests(unittest.TestCase):
             "pubspec.yaml": "version: 0.9.0+1\nmsix_config:\n  msix_version: 0.9.0.0\n",
             "lib/widgets/settings/settings_screen.dart": "const _appVersion = '0.9.0+1';\n",
             "scripts/inno_setup.iss": '#define MyAppVersion "0.9.0"\n',
+            "lib/services/jellyfin/jellyfin_client.dart": "static const String clientVersion = '0.9.0';\n",
             "AGENTS.md": "Current app version: `0.9.0+1`.\n",
         }
         for rel, content in self.files.items():
@@ -116,6 +117,7 @@ class VersionSyncTests(unittest.TestCase):
         self.assertIn("msix_version: 1.2.0.0", (self.root / "pubspec.yaml").read_text())
         self.assertIn("'1.2.0+5'", (self.root / "lib/widgets/settings/settings_screen.dart").read_text())
         self.assertIn('"1.2.0"', (self.root / "scripts/inno_setup.iss").read_text())
+        self.assertIn("'1.2.0'", (self.root / "lib/services/jellyfin/jellyfin_client.dart").read_text())
         self.assertIn("`1.2.0+5`", (self.root / "AGENTS.md").read_text())
         self.assertIn("Updated 0 file(s)", self.run_sync("1.2.0+5").stdout)
 

@@ -5138,6 +5138,810 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Off by default: frames leave this computer. Organize uses them only for videos whose names say nothing, and every group decided that way is flagged for review.'**
   String get aiVisionAllowFramesHint;
+
+  /// No description provided for @secJellyfin.
+  ///
+  /// In en, this message translates to:
+  /// **'Jellyfin'**
+  String get secJellyfin;
+
+  /// No description provided for @jfServerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Jellyfin Server'**
+  String get jfServerTitle;
+
+  /// No description provided for @jfConnectServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect Jellyfin Server'**
+  String get jfConnectServer;
+
+  /// No description provided for @jfConnectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to Jellyfin'**
+  String get jfConnectTitle;
+
+  /// No description provided for @jfConnectSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to an existing Jellyfin server to browse libraries and stream media.'**
+  String get jfConnectSubtitle;
+
+  /// No description provided for @jfServerUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Server URL'**
+  String get jfServerUrl;
+
+  /// No description provided for @jfServerUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://jellyfin.example.com:8920 or http://192.168.1.10:8096'**
+  String get jfServerUrlHint;
+
+  /// No description provided for @jfProbeServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get jfProbeServer;
+
+  /// No description provided for @jfProbing.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking server…'**
+  String get jfProbing;
+
+  /// No description provided for @jfServerVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · Jellyfin {version}'**
+  String jfServerVerified(String name, String version);
+
+  /// No description provided for @jfAuthQuickConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Connect'**
+  String get jfAuthQuickConnect;
+
+  /// No description provided for @jfAuthPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Username & Password'**
+  String get jfAuthPassword;
+
+  /// No description provided for @jfQuickConnectGetCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Get Quick Connect Code'**
+  String get jfQuickConnectGetCode;
+
+  /// No description provided for @jfQuickConnectRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'New Code'**
+  String get jfQuickConnectRefresh;
+
+  /// No description provided for @jfQuickConnectCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Code'**
+  String get jfQuickConnectCopy;
+
+  /// No description provided for @jfQuickConnectCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Code copied'**
+  String get jfQuickConnectCopied;
+
+  /// No description provided for @jfQuickConnectWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve this code in Jellyfin → Dashboard / Quick Connect. Waiting for approval…'**
+  String get jfQuickConnectWaiting;
+
+  /// No description provided for @jfQuickConnectDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Connect is disabled on this server. Sign in with your username and password.'**
+  String get jfQuickConnectDisabled;
+
+  /// No description provided for @jfUsername.
+  ///
+  /// In en, this message translates to:
+  /// **'Username'**
+  String get jfUsername;
+
+  /// No description provided for @jfPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get jfPassword;
+
+  /// No description provided for @jfSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign In'**
+  String get jfSignIn;
+
+  /// No description provided for @jfSigningIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in…'**
+  String get jfSigningIn;
+
+  /// No description provided for @jfDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get jfDisconnect;
+
+  /// No description provided for @jfRemoveServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get jfRemoveServer;
+
+  /// No description provided for @jfSwitchServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch Server'**
+  String get jfSwitchServer;
+
+  /// No description provided for @jfSavedServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved Servers'**
+  String get jfSavedServers;
+
+  /// No description provided for @jfReauthenticate.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign In Again'**
+  String get jfReauthenticate;
+
+  /// No description provided for @jfSessionExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Session expired for {server}. Sign in again to restore access.'**
+  String jfSessionExpired(String server);
+
+  /// No description provided for @jfConnectedStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected · {server}'**
+  String jfConnectedStatus(String server);
+
+  /// No description provided for @jfNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected'**
+  String get jfNotConnected;
+
+  /// No description provided for @jfSessionExpiredShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Session expired'**
+  String get jfSessionExpiredShort;
+
+  /// No description provided for @jfErrInvalidUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a valid http:// or https:// server address.'**
+  String get jfErrInvalidUrl;
+
+  /// No description provided for @jfErrUnauthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect username, password, or expired session.'**
+  String get jfErrUnauthorized;
+
+  /// No description provided for @jfErrNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Jellyfin endpoint not found. Check the server URL.'**
+  String get jfErrNotFound;
+
+  /// No description provided for @jfErrServerError.
+  ///
+  /// In en, this message translates to:
+  /// **'Server returned an error ({code}).'**
+  String jfErrServerError(int code);
+
+  /// No description provided for @jfErrTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection timed out. Check that the server is reachable.'**
+  String get jfErrTimeout;
+
+  /// No description provided for @jfErrTls.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS certificate validation failed for this server.'**
+  String get jfErrTls;
+
+  /// No description provided for @jfErrNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the Jellyfin server.'**
+  String get jfErrNetwork;
+
+  /// No description provided for @jfErrInvalidResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'Unexpected response from server. Is this a Jellyfin server?'**
+  String get jfErrInvalidResponse;
+
+  /// No description provided for @jfWelcomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stream Your Jellyfin Library'**
+  String get jfWelcomeTitle;
+
+  /// No description provided for @jfWelcomeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to an already-running Jellyfin server for an Infuse-style poster wall, multi-part & multi-version playback, and audio or subtitle track switching.'**
+  String get jfWelcomeSubtitle;
+
+  /// No description provided for @jfNavDiscover.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover'**
+  String get jfNavDiscover;
+
+  /// No description provided for @jfNavLibraries.
+  ///
+  /// In en, this message translates to:
+  /// **'Libraries'**
+  String get jfNavLibraries;
+
+  /// No description provided for @jfNavPersonal.
+  ///
+  /// In en, this message translates to:
+  /// **'My Library'**
+  String get jfNavPersonal;
+
+  /// No description provided for @jfNavContinueWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue Watching'**
+  String get jfNavContinueWatching;
+
+  /// No description provided for @jfNavFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites'**
+  String get jfNavFavorites;
+
+  /// No description provided for @jfHomeContinueWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue Watching'**
+  String get jfHomeContinueWatching;
+
+  /// No description provided for @jfHomeNextUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Next Up'**
+  String get jfHomeNextUp;
+
+  /// No description provided for @jfHomeRecentlyAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently Added · {name}'**
+  String jfHomeRecentlyAdded(String name);
+
+  /// No description provided for @jfHomeEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No media found on this server yet.'**
+  String get jfHomeEmpty;
+
+  /// No description provided for @jfHeroPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get jfHeroPlay;
+
+  /// No description provided for @jfHeroResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get jfHeroResume;
+
+  /// No description provided for @jfHeroDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get jfHeroDetails;
+
+  /// No description provided for @jfViewAll.
+  ///
+  /// In en, this message translates to:
+  /// **'View All'**
+  String get jfViewAll;
+
+  /// No description provided for @jfItemsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{0 items} =1{1 item} other{{count} items}}'**
+  String jfItemsCount(int count);
+
+  /// No description provided for @jfSearchResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Search · “{query}”'**
+  String jfSearchResults(String query);
+
+  /// No description provided for @jfSortLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort'**
+  String get jfSortLabel;
+
+  /// No description provided for @jfSortDateAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Date Added'**
+  String get jfSortDateAdded;
+
+  /// No description provided for @jfSortName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get jfSortName;
+
+  /// No description provided for @jfSortReleaseDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Release Date'**
+  String get jfSortReleaseDate;
+
+  /// No description provided for @jfSortRating.
+  ///
+  /// In en, this message translates to:
+  /// **'Community Rating'**
+  String get jfSortRating;
+
+  /// No description provided for @jfSortRandom.
+  ///
+  /// In en, this message translates to:
+  /// **'Random'**
+  String get jfSortRandom;
+
+  /// No description provided for @jfViewGrid.
+  ///
+  /// In en, this message translates to:
+  /// **'Grid'**
+  String get jfViewGrid;
+
+  /// No description provided for @jfViewList.
+  ///
+  /// In en, this message translates to:
+  /// **'List'**
+  String get jfViewList;
+
+  /// No description provided for @jfFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get jfFilterAll;
+
+  /// No description provided for @jfFilterUnwatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Unwatched'**
+  String get jfFilterUnwatched;
+
+  /// No description provided for @jfFilterWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Watched'**
+  String get jfFilterWatched;
+
+  /// No description provided for @jfFilterFavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites'**
+  String get jfFilterFavorite;
+
+  /// No description provided for @jfFilterAllGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'All Genres'**
+  String get jfFilterAllGenres;
+
+  /// No description provided for @jfGridEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching items found.'**
+  String get jfGridEmpty;
+
+  /// No description provided for @jfLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load More'**
+  String get jfLoadMore;
+
+  /// No description provided for @jfDetailMarkWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark Watched'**
+  String get jfDetailMarkWatched;
+
+  /// No description provided for @jfDetailWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Watched'**
+  String get jfDetailWatched;
+
+  /// No description provided for @jfDetailFavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite'**
+  String get jfDetailFavorite;
+
+  /// No description provided for @jfDetailFavorited.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorited'**
+  String get jfDetailFavorited;
+
+  /// No description provided for @jfDetailVersionCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} Versions'**
+  String jfDetailVersionCount(int count);
+
+  /// No description provided for @jfDetailParts.
+  ///
+  /// In en, this message translates to:
+  /// **'Video Parts ({count})'**
+  String jfDetailParts(int count);
+
+  /// No description provided for @jfDetailPartLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Part {number}'**
+  String jfDetailPartLabel(int number);
+
+  /// No description provided for @jfDetailSeasons.
+  ///
+  /// In en, this message translates to:
+  /// **'Seasons'**
+  String get jfDetailSeasons;
+
+  /// No description provided for @jfDetailSpecials.
+  ///
+  /// In en, this message translates to:
+  /// **'Specials'**
+  String get jfDetailSpecials;
+
+  /// No description provided for @jfDetailSeasonNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Season {number}'**
+  String jfDetailSeasonNumber(int number);
+
+  /// No description provided for @jfDetailEpisodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Episodes'**
+  String get jfDetailEpisodes;
+
+  /// No description provided for @jfDetailSpecialFeatures.
+  ///
+  /// In en, this message translates to:
+  /// **'Extras & Special Features'**
+  String get jfDetailSpecialFeatures;
+
+  /// No description provided for @jfDetailCollectionItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection Items'**
+  String get jfDetailCollectionItems;
+
+  /// No description provided for @jfDetailCast.
+  ///
+  /// In en, this message translates to:
+  /// **'Cast & Crew'**
+  String get jfDetailCast;
+
+  /// No description provided for @jfDetailSimilar.
+  ///
+  /// In en, this message translates to:
+  /// **'More Like This'**
+  String get jfDetailSimilar;
+
+  /// No description provided for @jfMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String jfMinutes(int minutes);
+
+  /// No description provided for @jfPlayerDirectPlayBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Play · Local'**
+  String get jfPlayerDirectPlayBadge;
+
+  /// No description provided for @jfPlayerDirectPlayHwBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Play · {hwdec}'**
+  String jfPlayerDirectPlayHwBadge(String hwdec);
+
+  /// No description provided for @jfPlayerTranscodeBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Server Transcode · HLS'**
+  String get jfPlayerTranscodeBadge;
+
+  /// No description provided for @jfPlayerTranscodeFallbackBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Server Transcode · Fallback'**
+  String get jfPlayerTranscodeFallbackBadge;
+
+  /// No description provided for @jfPlayerAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio'**
+  String get jfPlayerAudio;
+
+  /// No description provided for @jfPlayerSubtitles.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitles'**
+  String get jfPlayerSubtitles;
+
+  /// No description provided for @jfPlayerSubtitleOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get jfPlayerSubtitleOff;
+
+  /// No description provided for @jfPlayerSubExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'External'**
+  String get jfPlayerSubExternal;
+
+  /// No description provided for @jfPlayerSubEmbedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded'**
+  String get jfPlayerSubEmbedded;
+
+  /// No description provided for @jfPlayerSubBurnIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Burn-in'**
+  String get jfPlayerSubBurnIn;
+
+  /// No description provided for @jfPlayerQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Quality'**
+  String get jfPlayerQuality;
+
+  /// No description provided for @jfPlayerQualityDirectPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Play (Original)'**
+  String get jfPlayerQualityDirectPlay;
+
+  /// No description provided for @jfPlayerQualityDirectTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct'**
+  String get jfPlayerQualityDirectTag;
+
+  /// No description provided for @jfPlayerQualityTranscodeTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcode'**
+  String get jfPlayerQualityTranscodeTag;
+
+  /// No description provided for @jfPlayerQualityOriginalLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 40 Mbps'**
+  String get jfPlayerQualityOriginalLimit;
+
+  /// No description provided for @jfPlayerQuality20M.
+  ///
+  /// In en, this message translates to:
+  /// **'20 Mbps'**
+  String get jfPlayerQuality20M;
+
+  /// No description provided for @jfPlayerQuality8M.
+  ///
+  /// In en, this message translates to:
+  /// **'8 Mbps'**
+  String get jfPlayerQuality8M;
+
+  /// No description provided for @jfPlayerQuality4M.
+  ///
+  /// In en, this message translates to:
+  /// **'4 Mbps'**
+  String get jfPlayerQuality4M;
+
+  /// No description provided for @jfPlayerSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get jfPlayerSpeed;
+
+  /// No description provided for @jfPlayerChapters.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapters'**
+  String get jfPlayerChapters;
+
+  /// No description provided for @jfPlayerParts.
+  ///
+  /// In en, this message translates to:
+  /// **'Parts'**
+  String get jfPlayerParts;
+
+  /// No description provided for @jfPlayerEpisodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Episodes'**
+  String get jfPlayerEpisodes;
+
+  /// No description provided for @jfPlayerVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get jfPlayerVersion;
+
+  /// No description provided for @jfPlayerNextUpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Next Up'**
+  String get jfPlayerNextUpTitle;
+
+  /// No description provided for @jfPlayerNextPartTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Next Part'**
+  String get jfPlayerNextPartTitle;
+
+  /// No description provided for @jfPlayerPlayNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Now ({seconds}s)'**
+  String jfPlayerPlayNow(int seconds);
+
+  /// No description provided for @jfPlayerFullscreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Fullscreen'**
+  String get jfPlayerFullscreen;
+
+  /// No description provided for @jfPlayerExitFullscreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit Fullscreen'**
+  String get jfPlayerExitFullscreen;
+
+  /// No description provided for @jfPlayerMute.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get jfPlayerMute;
+
+  /// No description provided for @jfPlayerUnmute.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute'**
+  String get jfPlayerUnmute;
+
+  /// No description provided for @jfPlayerRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get jfPlayerRetry;
+
+  /// No description provided for @jfPlayerNoChapters.
+  ///
+  /// In en, this message translates to:
+  /// **'No chapters'**
+  String get jfPlayerNoChapters;
+
+  /// No description provided for @jfSettingsServerCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get jfSettingsServerCard;
+
+  /// No description provided for @jfSettingsPlaybackCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback & Transcoding'**
+  String get jfSettingsPlaybackCard;
+
+  /// No description provided for @jfSettingsMaxBitrate.
+  ///
+  /// In en, this message translates to:
+  /// **'Default Streaming Bitrate'**
+  String get jfSettingsMaxBitrate;
+
+  /// No description provided for @jfSettingsAutoNextEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-play Next Episode'**
+  String get jfSettingsAutoNextEpisode;
+
+  /// No description provided for @jfSettingsAutoNextEpisodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a countdown overlay near the end of an episode.'**
+  String get jfSettingsAutoNextEpisodeHint;
+
+  /// No description provided for @jfSettingsAutoNextPart.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-play Next Video Part'**
+  String get jfSettingsAutoNextPart;
+
+  /// No description provided for @jfSettingsAutoNextPartHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Seamlessly advance through stacked parts (-cd1 / -part1).'**
+  String get jfSettingsAutoNextPartHint;
+
+  /// No description provided for @jfSettingsDecodingCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Decoding Engine'**
+  String get jfSettingsDecodingCard;
+
+  /// No description provided for @jfSettingsPhase1Mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Server-side Transcoding (HLS)'**
+  String get jfSettingsPhase1Mode;
+
+  /// No description provided for @jfSettingsPhase1ModeSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses Jellyfin server FFmpeg HLS transcoding for universal codec and burn-in support.'**
+  String get jfSettingsPhase1ModeSub;
+
+  /// No description provided for @jfSettingsPhase2Mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Local Hardware Acceleration (Direct Play)'**
+  String get jfSettingsPhase2Mode;
+
+  /// No description provided for @jfSettingsPhase2ModeSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Play with libmpv D3D11VA / VideoToolbox / VAAPI hardware decoding and automatic HLS fallback.'**
+  String get jfSettingsPhase2ModeSub;
+
+  /// No description provided for @jfSettingsDecodingFootnote.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Play streams original files with zero server transcoding load and instant embedded track switching. Server transcoding applies automatically when Direct Play is unavailable or when a lower bitrate is selected in the player.'**
+  String get jfSettingsDecodingFootnote;
+
+  /// No description provided for @jfBadgeActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get jfBadgeActive;
+
+  /// No description provided for @jfSubtitleCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} SUB'**
+  String jfSubtitleCount(int count);
 }
 
 class _AppLocalizationsDelegate

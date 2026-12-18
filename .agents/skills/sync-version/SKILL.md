@@ -10,7 +10,8 @@ description: >-
 
 `pubspec.yaml` is the source of truth (`X.Y.Z+N`). The bundled script updates
 its version and MSIX version, the About-screen constant, the Inno Setup default,
-and the current-version line in `AGENTS.md` together.
+the Jellyfin client header version, and the current-version line in `AGENTS.md`
+together.
 
 ## Workflow
 
@@ -79,6 +80,7 @@ when the user requests one. Documentation and tooling migrations need no bump.
 - `pubspec.yaml`: full version and `msix_version` (`X.Y.Z.0`).
 - `lib/widgets/settings/settings_screen.dart`: `_appVersion`, full version.
 - `scripts/inno_setup.iss`: `MyAppVersion`, name only.
+- `lib/services/jellyfin/jellyfin_client.dart`: `clientVersion`, name only.
 - `AGENTS.md`: `Current app version:`, full version.
 
 Do not edit platform version fields derived at build time: macOS `Info.plist`

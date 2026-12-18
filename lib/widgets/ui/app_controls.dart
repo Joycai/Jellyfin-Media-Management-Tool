@@ -98,6 +98,7 @@ class _AppButtonState extends State<AppButton> {
     Widget content = Row(
       mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (widget.icon != null) ...[
           Icon(widget.icon, size: 14, color: fg),
@@ -134,7 +135,7 @@ class _AppButtonState extends State<AppButton> {
         border: border == null ? null : Border.all(color: border),
         boxShadow: shadow,
       ),
-      alignment: Alignment.center,
+      alignment: widget.expand ? Alignment.center : null,
       child: content,
     );
 

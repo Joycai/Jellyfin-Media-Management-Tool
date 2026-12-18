@@ -2828,4 +2828,443 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get aiVisionAllowFramesHint =>
       '默认关闭：帧会离开本机。整理只在文件名看不出内容时使用，由此决定的分组一律标为需要复核。';
+
+  @override
+  String get secJellyfin => 'Jellyfin';
+
+  @override
+  String get jfServerTitle => 'Jellyfin 服务器';
+
+  @override
+  String get jfConnectServer => '连接 Jellyfin 服务器';
+
+  @override
+  String get jfConnectTitle => '连接到 Jellyfin';
+
+  @override
+  String get jfConnectSubtitle => '登录到正在运行的 Jellyfin 服务器，以浏览媒体库与在线播放。';
+
+  @override
+  String get jfServerUrl => '服务器地址';
+
+  @override
+  String get jfServerUrlHint =>
+      'https://jellyfin.example.com:8920 或 http://192.168.1.10:8096';
+
+  @override
+  String get jfProbeServer => '连接';
+
+  @override
+  String get jfProbing => '正在探测服务器…';
+
+  @override
+  String jfServerVerified(String name, String version) {
+    return '$name · Jellyfin $version';
+  }
+
+  @override
+  String get jfAuthQuickConnect => '认证码登录';
+
+  @override
+  String get jfAuthPassword => '用户名密码登录';
+
+  @override
+  String get jfQuickConnectGetCode => '获取认证码';
+
+  @override
+  String get jfQuickConnectRefresh => '刷新认证码';
+
+  @override
+  String get jfQuickConnectCopy => '复制认证码';
+
+  @override
+  String get jfQuickConnectCopied => '已复制认证码';
+
+  @override
+  String get jfQuickConnectWaiting =>
+      '请在 Jellyfin → 控制台 / 快速连接 中输入该认证码并批准，正在等待确认…';
+
+  @override
+  String get jfQuickConnectDisabled => '当前服务器未启用快速连接（认证码），请改用用户名和密码登录。';
+
+  @override
+  String get jfUsername => '用户名';
+
+  @override
+  String get jfPassword => '密码';
+
+  @override
+  String get jfSignIn => '登录';
+
+  @override
+  String get jfSigningIn => '正在登录…';
+
+  @override
+  String get jfDisconnect => '断开连接';
+
+  @override
+  String get jfRemoveServer => '移除';
+
+  @override
+  String get jfSwitchServer => '切换服务器';
+
+  @override
+  String get jfSavedServers => '已保存的服务器';
+
+  @override
+  String get jfReauthenticate => '重新登录';
+
+  @override
+  String jfSessionExpired(String server) {
+    return '$server 的登录会话已过期，请重新登录。';
+  }
+
+  @override
+  String jfConnectedStatus(String server) {
+    return '已连接 · $server';
+  }
+
+  @override
+  String get jfNotConnected => '未连接';
+
+  @override
+  String get jfSessionExpiredShort => '会话已过期';
+
+  @override
+  String get jfErrInvalidUrl => '请输入有效的 http:// 或 https:// 服务器地址。';
+
+  @override
+  String get jfErrUnauthorized => '用户名、密码错误或认证会话已失效。';
+
+  @override
+  String get jfErrNotFound => '未找到对应的 Jellyfin 接口，请检查服务器地址。';
+
+  @override
+  String jfErrServerError(int code) {
+    return '服务器返回错误（$code）。';
+  }
+
+  @override
+  String get jfErrTimeout => '连接超时，请确认服务器地址与网络可达。';
+
+  @override
+  String get jfErrTls => '服务器 TLS 证书校验失败。';
+
+  @override
+  String get jfErrNetwork => '无法连接到 Jellyfin 服务器。';
+
+  @override
+  String get jfErrInvalidResponse => '服务器响应格式异常，请确认目标为 Jellyfin 服务器。';
+
+  @override
+  String get jfWelcomeTitle => '连接你的 Jellyfin 媒体库';
+
+  @override
+  String get jfWelcomeSubtitle =>
+      '接入运行中的 Jellyfin 服务器，体验类 Infuse 的海报墙浏览、分 Part 与多版本播放，以及音轨和字幕切换。';
+
+  @override
+  String get jfNavDiscover => '发现首页';
+
+  @override
+  String get jfNavLibraries => '媒体库';
+
+  @override
+  String get jfNavPersonal => '我的';
+
+  @override
+  String get jfNavContinueWatching => '继续观看';
+
+  @override
+  String get jfNavFavorites => '我的收藏';
+
+  @override
+  String get jfHomeContinueWatching => '继续观看';
+
+  @override
+  String get jfHomeNextUp => '接下来看';
+
+  @override
+  String jfHomeRecentlyAdded(String name) {
+    return '最近添加 · $name';
+  }
+
+  @override
+  String get jfHomeEmpty => '该服务器中暂无媒体内容。';
+
+  @override
+  String get jfHeroPlay => '播放';
+
+  @override
+  String get jfHeroResume => '继续播放';
+
+  @override
+  String get jfHeroDetails => '查看详情';
+
+  @override
+  String get jfViewAll => '查看全部';
+
+  @override
+  String jfItemsCount(int count) {
+    return '$count 项';
+  }
+
+  @override
+  String jfSearchResults(String query) {
+    return '搜索 · “$query”';
+  }
+
+  @override
+  String get jfSortLabel => '排序';
+
+  @override
+  String get jfSortDateAdded => '最近添加';
+
+  @override
+  String get jfSortName => '名称';
+
+  @override
+  String get jfSortReleaseDate => '上映日期';
+
+  @override
+  String get jfSortRating => '社区评分';
+
+  @override
+  String get jfSortRandom => '随机';
+
+  @override
+  String get jfViewGrid => '网格';
+
+  @override
+  String get jfViewList => '列表';
+
+  @override
+  String get jfFilterAll => '全部';
+
+  @override
+  String get jfFilterUnwatched => '未观看';
+
+  @override
+  String get jfFilterWatched => '已观看';
+
+  @override
+  String get jfFilterFavorite => '收藏';
+
+  @override
+  String get jfFilterAllGenres => '全部类型';
+
+  @override
+  String get jfGridEmpty => '没有符合条件的媒体项目。';
+
+  @override
+  String get jfLoadMore => '加载更多';
+
+  @override
+  String get jfDetailMarkWatched => '标为已看';
+
+  @override
+  String get jfDetailWatched => '已观看';
+
+  @override
+  String get jfDetailFavorite => '收藏';
+
+  @override
+  String get jfDetailFavorited => '已收藏';
+
+  @override
+  String jfDetailVersionCount(int count) {
+    return '$count 个版本';
+  }
+
+  @override
+  String jfDetailParts(int count) {
+    return '视频分段 ($count)';
+  }
+
+  @override
+  String jfDetailPartLabel(int number) {
+    return '第 $number 段';
+  }
+
+  @override
+  String get jfDetailSeasons => '分季';
+
+  @override
+  String get jfDetailSpecials => '特别篇';
+
+  @override
+  String jfDetailSeasonNumber(int number) {
+    return '第 $number 季';
+  }
+
+  @override
+  String get jfDetailEpisodes => '剧集列表';
+
+  @override
+  String get jfDetailSpecialFeatures => '花絮与附加内容';
+
+  @override
+  String get jfDetailCollectionItems => '合集内容';
+
+  @override
+  String get jfDetailCast => '演职员';
+
+  @override
+  String get jfDetailSimilar => '相似推荐';
+
+  @override
+  String jfMinutes(int minutes) {
+    return '$minutes 分钟';
+  }
+
+  @override
+  String get jfPlayerDirectPlayBadge => '原画直出 · 本地解码';
+
+  @override
+  String jfPlayerDirectPlayHwBadge(String hwdec) {
+    return '原画直出 · $hwdec';
+  }
+
+  @override
+  String get jfPlayerTranscodeBadge => '服务端转码 · HLS';
+
+  @override
+  String get jfPlayerTranscodeFallbackBadge => '服务端转码 · 自动回退';
+
+  @override
+  String get jfPlayerAudio => '音轨';
+
+  @override
+  String get jfPlayerSubtitles => '字幕';
+
+  @override
+  String get jfPlayerSubtitleOff => '关闭字幕';
+
+  @override
+  String get jfPlayerSubExternal => '外挂直载';
+
+  @override
+  String get jfPlayerSubEmbedded => '内封直出';
+
+  @override
+  String get jfPlayerSubBurnIn => '服务端烧录';
+
+  @override
+  String get jfPlayerQuality => '画质码率';
+
+  @override
+  String get jfPlayerQualityDirectPlay => '原画直出 (Direct Play)';
+
+  @override
+  String get jfPlayerQualityDirectTag => '免转码';
+
+  @override
+  String get jfPlayerQualityTranscodeTag => '转码';
+
+  @override
+  String get jfPlayerQualityOriginalLimit => '最高 40 Mbps';
+
+  @override
+  String get jfPlayerQuality20M => '20 Mbps';
+
+  @override
+  String get jfPlayerQuality8M => '8 Mbps';
+
+  @override
+  String get jfPlayerQuality4M => '4 Mbps';
+
+  @override
+  String get jfPlayerSpeed => '倍速';
+
+  @override
+  String get jfPlayerChapters => '章节';
+
+  @override
+  String get jfPlayerParts => '分段';
+
+  @override
+  String get jfPlayerEpisodes => '选集';
+
+  @override
+  String get jfPlayerVersion => '版本';
+
+  @override
+  String get jfPlayerNextUpTitle => '即将播放下一集';
+
+  @override
+  String get jfPlayerNextPartTitle => '即将播放下一分段';
+
+  @override
+  String jfPlayerPlayNow(int seconds) {
+    return '立即播放 (${seconds}s)';
+  }
+
+  @override
+  String get jfPlayerFullscreen => '全屏';
+
+  @override
+  String get jfPlayerExitFullscreen => '退出全屏';
+
+  @override
+  String get jfPlayerMute => '静音';
+
+  @override
+  String get jfPlayerUnmute => '取消静音';
+
+  @override
+  String get jfPlayerRetry => '重试';
+
+  @override
+  String get jfPlayerNoChapters => '暂无章节信息';
+
+  @override
+  String get jfSettingsServerCard => '服务器连接';
+
+  @override
+  String get jfSettingsPlaybackCard => '播放与转码';
+
+  @override
+  String get jfSettingsMaxBitrate => '默认串流码率上限';
+
+  @override
+  String get jfSettingsAutoNextEpisode => '自动连播下一集';
+
+  @override
+  String get jfSettingsAutoNextEpisodeHint => '单集临近结束时显示倒计时连播浮层。';
+
+  @override
+  String get jfSettingsAutoNextPart => '自动连播下一视频分段';
+
+  @override
+  String get jfSettingsAutoNextPartHint =>
+      '播放分 Part 视频（如 -cd1 / -part1）时无缝衔接下一段。';
+
+  @override
+  String get jfSettingsDecodingCard => '解码引擎';
+
+  @override
+  String get jfSettingsPhase1Mode => '服务端转码解码（HLS）';
+
+  @override
+  String get jfSettingsPhase1ModeSub =>
+      '由 Jellyfin 服务端 FFmpeg 转码为 HLS 流，兼容各类编码与带宽受限场景。';
+
+  @override
+  String get jfSettingsPhase2Mode => '本地硬件加速直连解码（Direct Play）';
+
+  @override
+  String get jfSettingsPhase2ModeSub =>
+      '原画直出配合 libmpv D3D11VA / VideoToolbox / VAAPI 本地硬解，失败时自动回退服务端转码。';
+
+  @override
+  String get jfSettingsDecodingFootnote =>
+      '原画直出直接拉取原始媒体流，服务端零转码负载且支持内封音轨/字幕秒切；无法直出或在播放器中选择更低码率时自动切换为服务端转码。';
+
+  @override
+  String get jfBadgeActive => '当前启用';
+
+  @override
+  String jfSubtitleCount(int count) {
+    return '$count 字幕';
+  }
 }

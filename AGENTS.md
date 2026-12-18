@@ -7,9 +7,9 @@ Read the relevant sections of [subsystem invariants](docs/architecture/agent-inv
 ## Project overview
 
 - Flutter **desktop** app for Windows/macOS/Linux. There are no `android/`, `ios/` or `web/` directories — those targets are not supported, and `flutter create` scaffolding for them should not be re-added.
-- A local file-management tool that organizes media libraries to match Jellyfin's [naming conventions](https://jellyfin.org/docs/general/server/media/naming/). It does **not** talk to Jellyfin servers — there is no API client or auth; everything is filesystem operations.
+- A dual-mode desktop app: the **Files** tab is a pure local file-management tool that organizes media libraries and scrapes NFO/artwork to match Jellyfin's [naming conventions](https://jellyfin.org/docs/general/server/media/naming/) (without touching Jellyfin APIs), while the **Library** tab is an Infuse-style Jellyfin client (`lib/services/jellyfin/`, `lib/widgets/library/`) connecting to an existing Jellyfin server for browsing and playback.
 - The primary workflow is **AI-driven**: point it at a folder, an LLM proposes a move/rename plan, the user reviews and edits the plan in a preview dialog, and only then does anything touch disk. Every applied batch writes an undo manifest.
-- Dart SDK `^3.14.0`. Current app version: `1.3.4+8`.
+- Dart SDK `^3.14.0`. Current app version: `1.4.0+9`.
 
 ## Common commands
 
@@ -22,7 +22,7 @@ Read the relevant sections of [subsystem invariants](docs/architecture/agent-inv
 - `flutter build windows` (or `macos` / `linux`) — release build
 - Windows installer: run Inno Setup on `scripts/inno_setup.iss` after `flutter build windows`
 - Windows MSIX: `dart run msix:create` builds `build/windows/x64/runner/Release/*.msix` (runs `flutter build windows` first). Config lives in the `msix_config` block of `pubspec.yaml`; `--store` targets the Microsoft Store. Keep `msix_version` (a.b.c.d) in sync with `version:`.
-- Version bumps: use the `sync-version` skill (`.agents/skills/sync-version/`) — the version is hardcoded in four places and they drift otherwise. `scripts/check_version_sync.sh` asserts they agree; CI runs it.
+- Version bumps: use the `sync-version` skill (`.agents/skills/sync-version/`) — the version is hardcoded in five places and they drift otherwise. `scripts/check_version_sync.sh` asserts they agree; CI runs it.
 - The Flutter version CI builds with is pinned once, in `.fvmrc` (both workflows read it via `flutter-version-file`). `fvm use` picks up the same file locally. Keep the local SDK on that version: a newer `dart format` splits code differently, and `flutter pub get --enforce-lockfile` in CI refuses a lock file resolved under a different SDK.
 
 **CI** (`.github/workflows/pr-check.yml`) runs format, analyze and test on every PR to `main`, after checking that `pubspec.lock` resolves as committed, that the generated `lib/l10n/*.dart` match the ARB files, and that the version copies agree. Run format, analyze and test before pushing — an unformatted file or a lint *info* fails the build. `build.yml` compiles the three desktop runners (`flutter build <os> --release`) on every push to `main`, and on a PR only when `windows/`, `macos/`, `linux/`, `pubspec.*` or `.fvmrc` changed — `flutter test` never compiles native code, so that is the only pre-release check of it. `release.yml` (manual) reuses `pr-check.yml` as a gate, builds the DMG, the Windows installer + portable ZIP and a Linux tarball, and takes the release body from the version's `CHANGELOG.md` section.
@@ -45,9 +45,9 @@ Read the relevant sections of [subsystem invariants](docs/architecture/agent-inv
 
 ## Source layout
 
-`lib/` is organized by **feature, not by layer**. Every UI area is a folder under `lib/widgets/` (`ai`, `dialogs`, `file_browser`, `glass`, `home`, `onboarding`, `scrape`, `settings`, `shell`, `sidebar`, `tasks`, `ui`), and the screen that owns an area lives in it — `HomeScreen` in `lib/widgets/home/`, `SettingsScreen` beside its section files. There is no `lib/screens/`.
+`lib/` is organized by **feature, not by layer**. Every UI area is a folder under `lib/widgets/` (`ai`, `dialogs`, `file_browser`, `glass`, `home`, `library`, `onboarding`, `scrape`, `settings`, `shell`, `sidebar`, `tasks`, `ui`), and the screen that owns an area lives in it — `HomeScreen` in `lib/widgets/home/`, `SettingsScreen` beside its section files. There is no `lib/screens/`.
 
-`lib/services/` splits the same way: a service belonging to one pipeline lives in that pipeline's folder — `ai/`, `organize/`, `scrape/`, `metadata/`, `agent/`, `thumbnails/`, `transfer/`. Only app-wide services stay loose at the top (`settings_service`, `file_browser_service`, `file_label_service`, `font_service`, `history_service`, `task_service`), with the two pure helpers every pipeline uses, `path_safety` and `gpu_info`.
+`lib/services/` splits the same way: a service belonging to one pipeline lives in that pipeline's folder — `ai/`, `jellyfin/`, `organize/`, `scrape/`, `metadata/`, `agent/`, `thumbnails/`, `transfer/`. Only app-wide services stay loose at the top (`settings_service`, `file_browser_service`, `file_label_service`, `font_service`, `history_service`, `task_service`), with the two pure helpers every pipeline uses, `path_safety` and `gpu_info`.
 
 **`test/` mirrors `lib/` path for path** (`test/main_test.dart` boots `lib/main.dart`), so "is this covered?" is answered by looking. A moved library moves its test in the same commit. `test/helpers/` (in-memory FS, scripted AI provider) and `test/fixtures/` are the only exceptions.
 

@@ -11,6 +11,13 @@ reconstructed at release time.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-18
+
+### Added
+
+- Infuse-style **Library** tab backed by an existing Jellyfin server, supporting Quick Connect code and username/password sign-in, home discovery rails, paginated library grid/list views with sorting, filters, and search, and responsive detail views for movies, TV shows (seasons, specials, and episodes), collections, multi-version sources, and multi-part stacked videos.
+- Built-in desktop video player (`media_kit`) featuring **Direct Play** with local hardware acceleration (`hwdec=auto-safe`: D3D11VA on Windows, VideoToolbox on macOS, VAAPI on Linux), instant audio and embedded/external subtitle track switching, in-player Quality and Settings decoding mode toggles, a background-isolate HTTPS stream proxy, and automatic fallback to server-side HLS transcoding.
+
 ### Fixed
 
 - Scraping a single video now picks the NFO Jellyfin will actually read for
@@ -238,6 +245,7 @@ Changes before this point were not tracked in this file; the git log and the
 page have them.
 
 [Unreleased]: https://github.com/Joycai/Jellyfin-Media-Management-Tool/compare/main...HEAD
+[1.4.0]: https://github.com/Joycai/Jellyfin-Media-Management-Tool/releases
 [1.3.3]: https://github.com/Joycai/Jellyfin-Media-Management-Tool/releases
 [1.3.2]: https://github.com/Joycai/Jellyfin-Media-Management-Tool/releases
 [1.3.1]: https://github.com/Joycai/Jellyfin-Media-Management-Tool/releases
