@@ -3247,6 +3247,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get jfPlayerDirectPlayBadge => 'Direct Play · Local';
 
   @override
+  String get jfPlayerDirectPlaySwBadge => 'Direct Play · Software';
+
+  @override
   String jfPlayerDirectPlayHwBadge(String hwdec) {
     return 'Direct Play · $hwdec';
   }
@@ -3277,6 +3280,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get jfPlayerQuality => 'Quality';
+
+  @override
+  String get jfPlayerQualityAuto => 'Auto (HW → SW → Server)';
+
+  @override
+  String get jfPlayerQualityAutoTag => 'Auto';
 
   @override
   String get jfPlayerQualityDirectPlay => 'Direct Play (Original)';
@@ -3368,6 +3377,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get jfSettingsDecodingCard => 'Decoding Engine';
+
+  @override
+  String get jfSettingsAutoMode => 'Auto (Recommended)';
+
+  @override
+  String get jfSettingsAutoModeSub =>
+      'Prioritizes Direct Play hardware decoding, then local software decoding, and falls back to server HLS transcoding.';
 
   @override
   String get jfSettingsPhase1Mode => 'Server-side Transcoding (HLS)';

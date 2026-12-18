@@ -180,6 +180,7 @@ class _DecodingEngineCard extends StatelessWidget {
     final t = context.tokens;
     final auth = context.watch<JellyfinAuthService>();
     final prefs = auth.playbackPrefs;
+    final isAuto = prefs.decodeMode == JellyfinDecodeMode.auto;
     final isHw = prefs.decodeMode == JellyfinDecodeMode.localHardware;
     final isTranscode = prefs.decodeMode == JellyfinDecodeMode.serverTranscode;
 
@@ -222,6 +223,14 @@ class _DecodingEngineCard extends StatelessWidget {
       header: SettingsCardHeader(l10n.jfSettingsDecodingCard),
       footer: SettingsFootnote(l10n.jfSettingsDecodingFootnote),
       children: [
+        buildModeRow(
+          mode: JellyfinDecodeMode.auto,
+          icon: Icons.auto_awesome_rounded,
+          iconTint: isAuto ? t.success : t.accent,
+          title: l10n.jfSettingsAutoMode,
+          subtitle: l10n.jfSettingsAutoModeSub,
+          active: isAuto,
+        ),
         buildModeRow(
           mode: JellyfinDecodeMode.localHardware,
           icon: Icons.memory_rounded,

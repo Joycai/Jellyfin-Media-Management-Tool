@@ -28,6 +28,7 @@ String formatPlaybackDuration(Duration duration) {
 }
 
 enum JellyfinDecodeMode {
+  auto('auto'),
   serverTranscode('serverTranscode'),
   localHardware('localHardware');
 
@@ -38,7 +39,7 @@ enum JellyfinDecodeMode {
     for (final mode in JellyfinDecodeMode.values) {
       if (mode.wireValue == value) return mode;
     }
-    return JellyfinDecodeMode.localHardware;
+    return JellyfinDecodeMode.auto;
   }
 }
 
@@ -49,7 +50,7 @@ class JellyfinPlaybackPrefs {
   final bool autoPlayNextPart;
 
   const JellyfinPlaybackPrefs({
-    this.decodeMode = JellyfinDecodeMode.localHardware,
+    this.decodeMode = JellyfinDecodeMode.auto,
     this.maxStreamingBitrate = 20000000,
     this.autoPlayNextEpisode = true,
     this.autoPlayNextPart = true,

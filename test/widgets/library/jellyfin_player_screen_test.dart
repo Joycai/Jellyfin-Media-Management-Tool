@@ -31,6 +31,7 @@ class _WidgetFakeBackend implements JellyfinPlayerBackend {
   final _hwdec = StreamController<String?>.broadcast();
 
   void emitPosition(Duration p) => _pos.add(p);
+  void emitError(String err) => _error.add(err);
   void emitHwdec(String? hwdec) => _hwdec.add(hwdec);
 
   @override
@@ -78,6 +79,8 @@ class _WidgetFakeBackend implements JellyfinPlayerBackend {
   }) async {}
   @override
   Future<void> clearSubtitle() async {}
+  @override
+  Future<void> setHardwareDecoding(bool enabled) async {}
   @override
   Future<void> stop() async {}
   @override
@@ -164,6 +167,7 @@ void main() {
 
       await tester.tap(find.text('Quality'));
       await tester.pumpAndSettle();
+      expect(find.text('Auto (HW → SW → Server)'), findsOneWidget);
       expect(find.text('Direct Play (Original)'), findsOneWidget);
       expect(find.text('Up to 40 Mbps'), findsOneWidget);
       expect(find.text('8 Mbps'), findsOneWidget);
@@ -327,4 +331,112 @@ void main() {
     await tester.pumpAndSettle();
     expect(popCount, 1);
   });
+
+  testWidgets(
+    'Auto cascades to Direct Play Software badge and Quality selection persists',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final mock = MockClient((req) async {
+        final path = req.url.path;
+        if (path == '/System/Info/Public') {
+          return http.Response(
+            jsonEncode({'Id': 's1', 'ServerName': 'NAS', 'Version': '10.10.3'}),
+            200,
+          );
+        }
+        if (path == '/QuickConnect/Enabled') return http.Response('false', 200);
+        if (path == '/Users/AuthenticateByName') {
+          return http.Response(
+            jsonEncode({
+              'AccessToken': 'tok',
+              'ServerId': 's1',
+              'User': {'Id': 'u1', 'Name': 'reine'},
+            }),
+            200,
+          );
+        }
+        if (path.endsWith('/PlaybackInfo')) {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'PlaySessionId': 'ps-auto',
+              'MediaSources': [
+                {
+                  'Id': 'src-1',
+                  'Name': 'Main',
+                  'Container': 'mkv',
+                  'SupportsDirectPlay': body['EnableDirectPlay'] == true,
+                  'SupportsTranscoding': true,
+                  'TranscodingUrl':
+                      '/Videos/m1/master.m3u8?PlaySessionId=ps-auto',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('', 204);
+      });
+
+      final auth = JellyfinAuthService(
+        httpClient: mock,
+        fileSystem: fs,
+        storageDirProvider: () async => fs.directory('/work_persist'),
+      );
+      addTearDown(auth.dispose);
+      await auth.init();
+      final probe = await auth.probeServer('http://localhost:8096');
+      await auth.loginWithPassword(probe: probe, username: 'u', password: 'p');
+
+      const item = JellyfinItem(id: 'm1', name: 'Auto Test', type: 'Movie');
+      final backend = _WidgetFakeBackend();
+      final controller = JellyfinPlaybackController(
+        auth: auth,
+        initialItem: item,
+        backend: backend,
+      );
+      addTearDown(controller.dispose);
+      await controller.start();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('en')],
+          theme: AppTheme.dark(),
+          home: JellyfinPlayerScreen(initialItem: item, controller: controller),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Direct Play · Local'), findsOneWidget);
+      backend.emitError('HW failure');
+      await tester.pump();
+      await tester.pump();
+      expect(controller.isDirectPlaying, isTrue);
+      expect(controller.didFallbackToSoftware, isTrue);
+      expect(find.text('Direct Play · Software'), findsOneWidget);
+
+      await tester.tap(find.text('Quality'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('20 Mbps'));
+      await tester.pumpAndSettle();
+      expect(auth.playbackPrefs.decodeMode, JellyfinDecodeMode.serverTranscode);
+      expect(auth.playbackPrefs.maxStreamingBitrate, 20000000);
+      expect(find.text('Server Transcode · HLS'), findsOneWidget);
+
+      await tester.tap(find.text('Quality'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Auto (HW → SW → Server)'));
+      await tester.pumpAndSettle();
+      expect(auth.playbackPrefs.decodeMode, JellyfinDecodeMode.auto);
+      expect(find.text('Direct Play · Local'), findsOneWidget);
+    },
+  );
 }

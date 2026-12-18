@@ -54,13 +54,14 @@ void main() {
       expect(find.text('Connection'), findsOneWidget);
       expect(find.text('Playback & Transcoding'), findsOneWidget);
       expect(find.text('Decoding Engine'), findsOneWidget);
+      expect(find.text('Auto (Recommended)'), findsOneWidget);
       expect(find.text('Server-side Transcoding (HLS)'), findsOneWidget);
       expect(
         find.text('Local Hardware Acceleration (Direct Play)'),
         findsOneWidget,
       );
       expect(find.text('Coming soon'), findsNothing);
-      expect(auth.playbackPrefs.decodeMode, JellyfinDecodeMode.localHardware);
+      expect(auth.playbackPrefs.decodeMode, JellyfinDecodeMode.auto);
 
       // Tapping Server-side Transcoding persists the decode mode choice.
       await tester.tap(find.text('Server-side Transcoding (HLS)'));
@@ -70,6 +71,10 @@ void main() {
       await tester.tap(find.text('Local Hardware Acceleration (Direct Play)'));
       await tester.pumpAndSettle();
       expect(auth.playbackPrefs.decodeMode, JellyfinDecodeMode.localHardware);
+
+      await tester.tap(find.text('Auto (Recommended)'));
+      await tester.pumpAndSettle();
+      expect(auth.playbackPrefs.decodeMode, JellyfinDecodeMode.auto);
 
       // Selecting a bitrate preset persists through JellyfinAuthService.
       await tester.tap(find.text('8 Mbps'));

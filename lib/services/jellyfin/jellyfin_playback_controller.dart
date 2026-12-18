@@ -42,6 +42,7 @@ abstract class JellyfinPlayerBackend {
     String? language,
   });
   Future<void> clearSubtitle();
+  Future<void> setHardwareDecoding(bool enabled);
   Future<void> stop();
   Future<void> dispose();
 }
@@ -98,6 +99,7 @@ class MediaKitVideoBackend implements JellyfinPlayerBackend {
   StreamSubscription<PlayerLog>? _logSub;
   StreamSubscription<String>? _errorSub;
   String? _lastEngineDiagnostic;
+  bool _hardwareDecodingEnabled = true;
   bool _observingHwdec = false;
   bool _disposed = false;
 
@@ -152,6 +154,11 @@ class MediaKitVideoBackend implements JellyfinPlayerBackend {
     try {
       if (_disposed) return;
       await native.setProperty('cache-on-disk', 'no');
+      if (_disposed) return;
+      await native.setProperty(
+        'hwdec',
+        _hardwareDecodingEnabled ? 'auto-safe' : 'no',
+      );
       if (_disposed) return;
       await native.setProperty('video-sync', 'audio');
       if (_disposed) return;
@@ -244,6 +251,23 @@ class MediaKitVideoBackend implements JellyfinPlayerBackend {
 
   @override
   Future<void> clearSubtitle() => _player.setSubtitleTrack(SubtitleTrack.no());
+
+  @override
+  Future<void> setHardwareDecoding(bool enabled) async {
+    _hardwareDecodingEnabled = enabled;
+    if (!enabled && !_hwdecController.isClosed) {
+      _hwdecController.add(null);
+    }
+    if (_disposed || _player.platform is! NativePlayer) return;
+    try {
+      await (_player.platform as NativePlayer).setProperty(
+        'hwdec',
+        enabled ? 'auto-safe' : 'no',
+      );
+    } catch (_) {
+      // Ignore optional property errors on non-standard libmpv builds.
+    }
+  }
 
   @override
   Future<void> stop() => _player.stop();
@@ -464,6 +488,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
   int? _lastOpenSubtitleStreamIndex;
   bool _lastOpenUseStreamDefaults = true;
   bool _lastOpenForceTranscode = false;
+  bool _lastOpenForceSoftwareDecode = false;
 
   List<JellyfinItem> _partQueue = const [];
   int _currentPartIndex = 0;
@@ -475,6 +500,8 @@ class JellyfinPlaybackController extends ChangeNotifier {
   JellyfinMediaSource? _activeMediaSource;
   JellyfinDecodeMode _activeDecodeMode;
   String _activePlayMethod = 'Transcode';
+  bool _didFallbackToSoftware = false;
+  bool _directSoftwareFallbackAttempted = false;
   bool _didFallbackToTranscode = false;
   bool _directPlayFallbackAttempted = false;
   bool _fallbackInProgress = false;
@@ -564,6 +591,17 @@ class JellyfinPlaybackController extends ChangeNotifier {
       _backend.errorStream.listen((err) {
         if (_disposed) return;
         if (_fallbackInProgress) return;
+        if (isDirectPlaying &&
+            _activeDecodeMode == JellyfinDecodeMode.auto &&
+            !_directSoftwareFallbackAttempted) {
+          _directSoftwareFallbackAttempted = true;
+          _didFallbackToSoftware = true;
+          _fallbackInProgress = true;
+          _engineError = null;
+          notifyListeners();
+          unawaited(_fallbackDirectPlayToSoftware());
+          return;
+        }
         if (isDirectPlaying && !_directPlayFallbackAttempted) {
           _directPlayFallbackAttempted = true;
           _fallbackInProgress = true;
@@ -591,6 +629,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
   JellyfinAuthService get auth => _auth;
   JellyfinDecodeMode get decodeMode => _activeDecodeMode;
   bool get isDirectPlaying => _activePlayMethod == 'DirectPlay';
+  bool get didFallbackToSoftware => _didFallbackToSoftware;
   bool get didFallbackToTranscode => _didFallbackToTranscode;
   String? get activeHwdec => _activeHwdec;
   VideoController? get videoController => _backend.videoController;
@@ -678,6 +717,9 @@ class JellyfinPlaybackController extends ChangeNotifier {
       forceTranscode: hasLaunched
           ? _didFallbackToTranscode
           : _lastOpenForceTranscode,
+      forceSoftwareDecode: hasLaunched
+          ? (_didFallbackToSoftware && !_didFallbackToTranscode)
+          : _lastOpenForceSoftwareDecode,
     );
   }
 
@@ -689,6 +731,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
     int? subtitleStreamIndex,
     bool useStreamDefaults = false,
     bool forceTranscode = false,
+    bool forceSoftwareDecode = false,
   }) async {
     if (_disposed) return;
     final gen = ++_openGeneration;
@@ -698,6 +741,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
     _lastOpenSubtitleStreamIndex = subtitleStreamIndex;
     _lastOpenUseStreamDefaults = useStreamDefaults;
     _lastOpenForceTranscode = forceTranscode;
+    _lastOpenForceSoftwareDecode = forceSoftwareDecode;
 
     final server = _auth.activeServer;
     if (server == null || !_auth.isAuthenticated) {
@@ -772,6 +816,15 @@ class JellyfinPlaybackController extends ChangeNotifier {
         _activeBurnInSubtitleIndex = null;
         _didFallbackToTranscode = false;
         _directPlayFallbackAttempted = false;
+        if (forceSoftwareDecode) {
+          _didFallbackToSoftware = true;
+          _directSoftwareFallbackAttempted = true;
+        } else {
+          _didFallbackToSoftware = false;
+          _directSoftwareFallbackAttempted = false;
+        }
+        await _backend.setHardwareDecoding(!forceSoftwareDecode);
+        if (_disposed || gen != _openGeneration) return;
 
         final candidateDirectUrl = source.directStreamUrl;
         final rawDirectUrl =
@@ -807,6 +860,8 @@ class JellyfinPlaybackController extends ChangeNotifier {
       if (strategy.enableDirectPlay && !source.supportsDirectPlay) {
         _didFallbackToTranscode = true;
         _directPlayFallbackAttempted = true;
+        _didFallbackToSoftware = false;
+        _directSoftwareFallbackAttempted = false;
         effectiveSubtitleParam = null;
         const fallbackStrategy = ServerTranscodePlaybackStrategy();
         final fallbackProfile = fallbackStrategy.buildDeviceProfile(
@@ -832,7 +887,12 @@ class JellyfinPlaybackController extends ChangeNotifier {
       } else if (!forceTranscode) {
         _didFallbackToTranscode = false;
         _directPlayFallbackAttempted = false;
+        _didFallbackToSoftware = false;
+        _directSoftwareFallbackAttempted = false;
       }
+
+      await _backend.setHardwareDecoding(true);
+      if (_disposed || gen != _openGeneration) return;
 
       _activePlayMethod = 'Transcode';
       final transcodeProfile = const ServerTranscodePlaybackStrategy()
@@ -934,12 +994,14 @@ class JellyfinPlaybackController extends ChangeNotifier {
 
   JellyfinPlaybackStrategy _strategyForMode(JellyfinDecodeMode mode) {
     final fixed = _fixedStrategy;
-    if (fixed != null && fixed.decodeMode == mode) {
+    if (fixed != null &&
+        (fixed.decodeMode == mode ||
+            (mode == JellyfinDecodeMode.auto && fixed.enableDirectPlay))) {
       return fixed;
     }
-    return mode == JellyfinDecodeMode.localHardware
-        ? const LocalHardwarePlaybackStrategy()
-        : const ServerTranscodePlaybackStrategy();
+    return mode == JellyfinDecodeMode.serverTranscode
+        ? const ServerTranscodePlaybackStrategy()
+        : const LocalHardwarePlaybackStrategy();
   }
 
   static JellyfinMediaSource? _resolveSource(
@@ -1011,6 +1073,22 @@ class JellyfinPlaybackController extends ChangeNotifier {
     final subNum = embeddedSubtitleTrackNumber(source, selectedSub.index);
     if (subNum != null) {
       await _backend.setEmbeddedSubtitleTrack(subNum);
+    }
+  }
+
+  Future<void> _fallbackDirectPlayToSoftware() async {
+    try {
+      if (_disposed) return;
+      await _openPlayback(
+        item: _currentItem,
+        mediaSourceId: _activeMediaSource?.id,
+        startTimeTicks: durationToTicks(_position),
+        audioStreamIndex: _selectedAudioStreamIndex,
+        subtitleStreamIndex: _selectedSubtitleStreamIndex,
+        forceSoftwareDecode: true,
+      );
+    } finally {
+      _fallbackInProgress = false;
     }
   }
 
@@ -1299,6 +1377,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
       audioStreamIndex: index,
       subtitleStreamIndex: _activeBurnInSubtitleIndex,
       forceTranscode: _didFallbackToTranscode,
+      forceSoftwareDecode: _didFallbackToSoftware && !_didFallbackToTranscode,
     );
   }
 
@@ -1485,14 +1564,26 @@ class JellyfinPlaybackController extends ChangeNotifier {
     );
   }
 
-  /// Switches back to Direct Play (original stream + local hardware decoding)
-  /// from the current timestamp.
-  Future<void> selectDirectPlay() async {
-    if (_disposed || isDirectPlaying) return;
-    _activeDecodeMode = JellyfinDecodeMode.localHardware;
+  /// Switches to Auto quality mode (Direct Play HW -> Direct Play SW -> Server
+  /// HLS transcode) from the current position and persists the preference.
+  Future<void> selectAuto() async {
+    if (_disposed) return;
+    if (_activeDecodeMode == JellyfinDecodeMode.auto &&
+        !_didFallbackToSoftware &&
+        !_didFallbackToTranscode) {
+      return;
+    }
+    _activeDecodeMode = JellyfinDecodeMode.auto;
+    _didFallbackToSoftware = false;
+    _directSoftwareFallbackAttempted = false;
     _didFallbackToTranscode = false;
     _directPlayFallbackAttempted = false;
     _activeBurnInSubtitleIndex = null;
+    unawaited(
+      _auth.updatePlaybackPrefs(
+        _auth.playbackPrefs.copyWith(decodeMode: JellyfinDecodeMode.auto),
+      ),
+    );
     notifyListeners();
     await _openPlayback(
       item: _currentItem,
@@ -1503,8 +1594,40 @@ class JellyfinPlaybackController extends ChangeNotifier {
     );
   }
 
-  /// Updates max streaming bitrate and switches to HLS server transcoding from
-  /// the current position.
+  /// Switches back to Direct Play (original stream + local hardware decoding)
+  /// from the current timestamp and persists the preference.
+  Future<void> selectDirectPlay() async {
+    if (_disposed ||
+        (_activeDecodeMode == JellyfinDecodeMode.localHardware &&
+            isDirectPlaying &&
+            !_didFallbackToSoftware)) {
+      return;
+    }
+    _activeDecodeMode = JellyfinDecodeMode.localHardware;
+    _didFallbackToSoftware = false;
+    _directSoftwareFallbackAttempted = false;
+    _didFallbackToTranscode = false;
+    _directPlayFallbackAttempted = false;
+    _activeBurnInSubtitleIndex = null;
+    unawaited(
+      _auth.updatePlaybackPrefs(
+        _auth.playbackPrefs.copyWith(
+          decodeMode: JellyfinDecodeMode.localHardware,
+        ),
+      ),
+    );
+    notifyListeners();
+    await _openPlayback(
+      item: _currentItem,
+      mediaSourceId: _activeMediaSource?.id,
+      startTimeTicks: durationToTicks(_position),
+      audioStreamIndex: _selectedAudioStreamIndex,
+      subtitleStreamIndex: _selectedSubtitleStreamIndex,
+    );
+  }
+
+  /// Updates max streaming bitrate, switches to HLS server transcoding from
+  /// the current position, and persists the preference.
   Future<void> selectBitrate(int maxStreamingBitrate) async {
     if (_disposed) return;
     if (!isDirectPlaying &&
@@ -1513,9 +1636,19 @@ class JellyfinPlaybackController extends ChangeNotifier {
       return;
     }
     _activeDecodeMode = JellyfinDecodeMode.serverTranscode;
+    _didFallbackToSoftware = false;
+    _directSoftwareFallbackAttempted = false;
     _didFallbackToTranscode = false;
     _directPlayFallbackAttempted = false;
     _maxStreamingBitrate = maxStreamingBitrate;
+    unawaited(
+      _auth.updatePlaybackPrefs(
+        _auth.playbackPrefs.copyWith(
+          decodeMode: JellyfinDecodeMode.serverTranscode,
+          maxStreamingBitrate: maxStreamingBitrate,
+        ),
+      ),
+    );
     notifyListeners();
     await _openPlayback(
       item: _currentItem,
