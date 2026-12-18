@@ -461,8 +461,48 @@ void main() {
       );
 
       controller.dispose();
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(controller.hasActiveHttpsProxy, isFalse);
     },
   );
+
+  test('positionStream throttles positionNotifier without triggering full controller notifications', () async {
+    final auth = JellyfinAuthService(storageDirProvider: () async => tempDir);
+    await auth.init();
+
+    final backend = _FakePlayerBackend();
+    const item = JellyfinItem(
+      id: 'm1',
+      name: 'Timing Test',
+      type: 'Movie',
+      runTimeTicks: 600 * jellyfinTicksPerSecond,
+    );
+    final controller = JellyfinPlaybackController(
+      auth: auth,
+      initialItem: item,
+      backend: backend,
+    );
+
+    var controllerNotifications = 0;
+    controller.addListener(() => controllerNotifications++);
+
+    var notifierUpdates = 0;
+    controller.positionNotifier.addListener(() => notifierUpdates++);
+
+    backend.emitPosition(const Duration(seconds: 1));
+    backend.emitPosition(const Duration(milliseconds: 1050));
+    backend.emitPosition(const Duration(milliseconds: 1100));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(controllerNotifications, 0);
+    expect(controller.position, const Duration(milliseconds: 1100));
+    expect(notifierUpdates, 1);
+
+    await controller.seek(const Duration(seconds: 10));
+    expect(controllerNotifications, 0);
+    expect(controller.positionNotifier.value, const Duration(seconds: 10));
+    expect(notifierUpdates, 2);
+
+    controller.dispose();
+  });
 }

@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
-
-import 'jellyfin_playback_controller.dart' show sanitizePlaybackError;
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 
 /// Loopback HTTP proxy backed by `dart:io` [HttpClient] (BoringSSL) for a single
 /// Jellyfin server origin.
@@ -18,6 +17,11 @@ import 'jellyfin_playback_controller.dart' show sanitizePlaybackError;
 /// origin, forwards `Range` and `X-Emby-Token`, and rewrites HLS `.m3u8`
 /// playlist URLs so sub-playlists, segments, and encryption keys stay on the
 /// loopback channel.
+///
+/// By default (when no custom [HttpClient] is injected and
+/// [useBackgroundIsolate] is `true`), TLS decryption and HLS segment streaming
+/// run inside a dedicated worker [Isolate] so network I/O never competes with
+/// the Flutter UI frame loop.
 class JellyfinStreamProxy {
   static const List<String> _forwardedRequestHeaders = [
     HttpHeaders.rangeHeader,
@@ -36,23 +40,39 @@ class JellyfinStreamProxy {
     HttpHeaders.lastModifiedHeader,
   ];
 
+  final String _baseUrl;
   final Uri _upstreamOrigin;
   final String _accessToken;
-  final HttpClient _client;
+  final HttpClient? _injectedClient;
+  late final HttpClient _client;
   final bool _ownsClient;
   final String _nonce;
+  final bool useBackgroundIsolate;
+  final bool _enableDebugLogs;
 
   HttpServer? _server;
+  Isolate? _isolate;
+  SendPort? _controlSendPort;
+  int? _boundPort;
   bool _closed = false;
 
   JellyfinStreamProxy({
     required String baseUrl,
     required this._accessToken,
     HttpClient? httpClient,
-  }) : _upstreamOrigin = _parseOrigin(baseUrl),
-       _client = (httpClient ?? HttpClient())..autoUncompress = false,
+    this.useBackgroundIsolate = true,
+    String? nonce,
+    bool? enableDebugLogs,
+  }) : _baseUrl = baseUrl,
+       _upstreamOrigin = _parseOrigin(baseUrl),
+       _injectedClient = httpClient,
        _ownsClient = httpClient == null,
-       _nonce = _generateNonce();
+       _nonce = nonce ?? _generateNonce(),
+       _enableDebugLogs = enableDebugLogs ?? kDebugMode {
+    if (httpClient != null || !useBackgroundIsolate) {
+      _client = (httpClient ?? HttpClient())..autoUncompress = false;
+    }
+  }
 
   static Uri _parseOrigin(String baseUrl) {
     final uri = Uri.parse(baseUrl.trim());
@@ -72,9 +92,28 @@ class JellyfinStreamProxy {
     return buf.toString();
   }
 
-  bool get isRunning => _server != null && !_closed;
+  static String _sanitizeLogText(String raw) {
+    final strippedUrls = raw.replaceAllMapped(
+      RegExp(r'(https?://[^\s?]+)\?[^\s]*'),
+      (m) => m.group(1)!,
+    );
+    return strippedUrls
+        .replaceAllMapped(
+          RegExp(
+            r'(api_?key|token|x-emby-token)\s*[:=]\s*[^\s&",;]+',
+            caseSensitive: false,
+          ),
+          (m) => '${m.group(1)}=[REDACTED]',
+        )
+        .trim();
+  }
 
-  int? get port => _server?.port;
+  bool get isRunning => !_closed && (_server != null || _boundPort != null);
+
+  int? get port => _server?.port ?? _boundPort;
+
+  @visibleForTesting
+  bool get runsInBackgroundIsolate => _isolate != null;
 
   String get _upstreamPrefix {
     final isDefaultPort =
@@ -96,7 +135,47 @@ class JellyfinStreamProxy {
 
   /// Starts listening on `127.0.0.1:0`. Calling multiple times is a no-op.
   Future<void> start() async {
-    if (_closed || _server != null) return;
+    if (_closed || isRunning) return;
+
+    if (_injectedClient == null && useBackgroundIsolate) {
+      final readyPort = ReceivePort();
+      final isolate = await Isolate.spawn(
+        _proxyIsolateMain,
+        _ProxyIsolateInit(
+          baseUrl: _baseUrl,
+          accessToken: _accessToken,
+          nonce: _nonce,
+          enableDebugLogs: _enableDebugLogs,
+          replyPort: readyPort.sendPort,
+        ),
+        debugName: 'jellyfin_stream_proxy',
+      );
+      final first = await readyPort.first;
+      readyPort.close();
+      if (first case (final int boundPort, final SendPort controlPort)) {
+        if (_closed) {
+          final ackPort = ReceivePort();
+          controlPort.send(('close', ackPort.sendPort));
+          await ackPort.first.timeout(
+            const Duration(seconds: 1),
+            onTimeout: () => 'timeout',
+          );
+          ackPort.close();
+          isolate.kill(priority: Isolate.immediate);
+          return;
+        }
+        _isolate = isolate;
+        _boundPort = boundPort;
+        _controlSendPort = controlPort;
+        return;
+      }
+      isolate.kill(priority: Isolate.immediate);
+      if (first case ('error', final String errorMsg)) {
+        throw HttpException('Failed to start proxy isolate: $errorMsg');
+      }
+      return;
+    }
+
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     if (_closed) {
       await server.close(force: true);
@@ -106,9 +185,9 @@ class JellyfinStreamProxy {
     server.listen(
       (req) => unawaited(_handleRequest(req)),
       onError: (Object error, StackTrace _) {
-        if (kDebugMode) {
-          debugPrint(
-            '[jellyfin_proxy] server error: ${sanitizePlaybackError('$error')}',
+        if (_enableDebugLogs) {
+          stderr.writeln(
+            '[jellyfin_proxy] server error: ${_sanitizeLogText('$error')}',
           );
         }
       },
@@ -118,8 +197,8 @@ class JellyfinStreamProxy {
   /// Wraps [upstreamUrl] into `http://127.0.0.1:<port>/<nonce>/...` when the
   /// proxy is running and [upstreamUrl] matches the configured server origin.
   String wrapUrl(String upstreamUrl) {
-    final server = _server;
-    if (!isRunning || server == null) return upstreamUrl;
+    final activePort = port;
+    if (!isRunning || activePort == null) return upstreamUrl;
     final uri = Uri.tryParse(upstreamUrl);
     if (uri == null ||
         uri.scheme.toLowerCase() != _upstreamOrigin.scheme ||
@@ -129,7 +208,7 @@ class JellyfinStreamProxy {
     }
     final normalizedPath = uri.path.startsWith('/') ? uri.path : '/${uri.path}';
     final querySuffix = uri.hasQuery ? '?${uri.query}' : '';
-    return 'http://127.0.0.1:${server.port}/$_nonce$normalizedPath$querySuffix';
+    return 'http://127.0.0.1:$activePort/$_nonce$normalizedPath$querySuffix';
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
@@ -218,9 +297,9 @@ class JellyfinStreamProxy {
       }
       await res.close();
     } on Object catch (error) {
-      if (kDebugMode) {
-        debugPrint(
-          '[jellyfin_proxy] upstream error: ${sanitizePlaybackError('$error')}',
+      if (_enableDebugLogs) {
+        stderr.writeln(
+          '[jellyfin_proxy] upstream error: ${_sanitizeLogText('$error')}',
         );
       }
       await _safeSendStatus(request.response, HttpStatus.badGateway);
@@ -328,17 +407,80 @@ class JellyfinStreamProxy {
     return target;
   }
 
-  /// Shuts down the loopback server and releases HTTP connections.
+  /// Shuts down the loopback server (and worker isolate if running) and
+  /// releases HTTP connections.
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+
+    final control = _controlSendPort;
+    final isolate = _isolate;
+    _controlSendPort = null;
+    _isolate = null;
+    _boundPort = null;
+
+    if (control != null) {
+      final ackPort = ReceivePort();
+      control.send(('close', ackPort.sendPort));
+      await ackPort.first.timeout(
+        const Duration(seconds: 1),
+        onTimeout: () => 'timeout',
+      );
+      ackPort.close();
+    }
+    isolate?.kill(priority: Isolate.immediate);
+
     final server = _server;
     _server = null;
     if (server != null) {
       await server.close(force: true);
     }
-    if (_ownsClient) {
+    if (_ownsClient && (_injectedClient != null || !useBackgroundIsolate)) {
       _client.close(force: true);
+    }
+  }
+}
+
+class _ProxyIsolateInit {
+  final String baseUrl;
+  final String accessToken;
+  final String nonce;
+  final bool enableDebugLogs;
+  final SendPort replyPort;
+
+  const _ProxyIsolateInit({
+    required this.baseUrl,
+    required this.accessToken,
+    required this.nonce,
+    required this.enableDebugLogs,
+    required this.replyPort,
+  });
+}
+
+Future<void> _proxyIsolateMain(_ProxyIsolateInit init) async {
+  final inner = JellyfinStreamProxy(
+    baseUrl: init.baseUrl,
+    accessToken: init.accessToken,
+    useBackgroundIsolate: false,
+    nonce: init.nonce,
+    enableDebugLogs: init.enableDebugLogs,
+  );
+  final controlPort = ReceivePort();
+  try {
+    await inner.start();
+    init.replyPort.send((inner.port!, controlPort.sendPort));
+  } on Object catch (error) {
+    controlPort.close();
+    init.replyPort.send(('error', '$error'));
+    return;
+  }
+
+  await for (final message in controlPort) {
+    if (message case ('close', final SendPort ack)) {
+      await inner.close();
+      ack.send('closed');
+      controlPort.close();
+      break;
     }
   }
 }

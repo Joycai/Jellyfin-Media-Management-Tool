@@ -100,10 +100,19 @@ class MediaKitVideoBackend implements JellyfinPlayerBackend {
           Player(
             configuration: const PlayerConfiguration(
               logLevel: MPVLogLevel.warn,
+              bufferSize: 64 * 1024 * 1024,
               protocolWhitelist: _hlsProtocolWhitelist,
             ),
           ) {
-    _controller = VideoController(_player);
+    _controller = VideoController(
+      _player,
+      configuration: const VideoControllerConfiguration(
+        enableHardwareAcceleration: true,
+      ),
+    );
+    if (_player.platform is NativePlayer) {
+      unawaited(_configureNativePlayer(_player.platform as NativePlayer));
+    }
     _logSub = _player.stream.log.listen((log) {
       final level = log.level.trim().toLowerCase();
       final prefix = log.prefix.trim().toLowerCase();
@@ -129,6 +138,16 @@ class MediaKitVideoBackend implements JellyfinPlayerBackend {
           : clean;
       _errorController.add(message);
     });
+  }
+
+  static Future<void> _configureNativePlayer(NativePlayer native) async {
+    try {
+      await native.setProperty('cache-on-disk', 'no');
+      await native.setProperty('video-sync', 'audio');
+      await native.setProperty('hr-seek-framedrop', 'yes');
+    } catch (_) {
+      // Ignore optional property errors on non-standard libmpv builds.
+    }
   }
 
   @override
@@ -289,15 +308,21 @@ class ServerTranscodePlaybackStrategy implements JellyfinPlaybackStrategy {
 /// - Multi-version (`MediaSources`) & streaming bitrate switching
 /// - 10s progress heartbeat + guaranteed stop/ActiveEncodings cleanup
 class JellyfinPlaybackController extends ChangeNotifier {
+  static const Duration _positionUiThrottle = Duration(milliseconds: 250);
+
   final JellyfinAuthService _auth;
   final JellyfinPlayerBackend _backend;
   final JellyfinPlaybackStrategy _strategy;
 
   final List<StreamSubscription<dynamic>> _subs = [];
+  final ValueNotifier<Duration> _positionNotifier = ValueNotifier<Duration>(
+    Duration.zero,
+  );
   Timer? _heartbeatTimer;
   Timer? _countdownTimer;
   JellyfinStreamProxy? _httpsProxy;
   String? _httpsProxyKey;
+  DateTime? _lastPositionUiPush;
 
   List<JellyfinItem> _partQueue = const [];
   int _currentPartIndex = 0;
@@ -353,11 +378,20 @@ class JellyfinPlaybackController extends ChangeNotifier {
     _subs.addAll([
       _backend.positionStream.listen((pos) {
         _position = pos;
-        notifyListeners();
+        final now = DateTime.now();
+        if (_lastPositionUiPush == null ||
+            now.difference(_lastPositionUiPush!) >= _positionUiThrottle ||
+            (pos - _positionNotifier.value).abs() >=
+                const Duration(seconds: 1)) {
+          _lastPositionUiPush = now;
+          _positionNotifier.value = pos;
+        }
       }),
       _backend.durationStream.listen((dur) {
-        _duration = dur;
-        notifyListeners();
+        if (_duration != dur) {
+          _duration = dur;
+          notifyListeners();
+        }
       }),
       _backend.playingStream.listen((playing) {
         if (_playing != playing) {
@@ -416,6 +450,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
   int get maxStreamingBitrate => _maxStreamingBitrate;
 
   Duration get position => _position;
+  ValueListenable<Duration> get positionNotifier => _positionNotifier;
   Duration get duration {
     if (_duration > Duration.zero) return _duration;
     final ticks =
@@ -632,6 +667,8 @@ class JellyfinPlaybackController extends ChangeNotifier {
     _playSessionId = playSessionId;
     _activeMediaSource = source;
     _position = ticksToDuration(startTimeTicks);
+    _lastPositionUiPush = null;
+    _positionNotifier.value = _position;
     notifyListeners();
 
     await _backend.openMedia(
@@ -722,7 +759,8 @@ class JellyfinPlaybackController extends ChangeNotifier {
           )
         : (target < Duration.zero ? Duration.zero : target);
     _position = clamped;
-    notifyListeners();
+    _lastPositionUiPush = DateTime.now();
+    _positionNotifier.value = clamped;
     await _backend.seek(clamped);
     unawaited(_reportProgress());
   }
@@ -988,6 +1026,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
         await _backend.dispose();
       }),
     );
+    _positionNotifier.dispose();
     super.dispose();
   }
 

@@ -25,6 +25,8 @@ class _WidgetFakeBackend implements JellyfinPlayerBackend {
   final _completed = StreamController<bool>.broadcast();
   final _error = StreamController<String>.broadcast();
 
+  void emitPosition(Duration p) => _pos.add(p);
+
   @override
   VideoController? get videoController => null;
   @override
@@ -138,5 +140,12 @@ void main() {
     expect(find.text('Chapters'), findsOneWidget);
     expect(find.text('Subtitles'), findsOneWidget);
     expect(find.text('Quality'), findsOneWidget);
+    // Avoid live BackdropFilter passes over dynamic video frames.
+    expect(find.byType(BackdropFilter), findsNothing);
+
+    backend.emitPosition(const Duration(seconds: 45));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('0:45'), findsOneWidget);
   });
 }

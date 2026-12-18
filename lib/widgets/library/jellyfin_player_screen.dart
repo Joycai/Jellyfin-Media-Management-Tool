@@ -16,7 +16,6 @@ import '../glass/glass_menu.dart';
 import '../shell/caption_buttons.dart';
 import '../shell/window_state.dart';
 import '../ui/app_controls.dart';
-import '../ui/glass_surface.dart';
 
 /// Full-page Infuse-style video player built on [JellyfinPlaybackController]
 /// and `media_kit_video` [Video] canvas (Phase 1 HLS server transcoding).
@@ -93,6 +92,7 @@ class _JellyfinPlayerScreenState extends State<JellyfinPlayerScreen> {
   final _speedKey = GlobalKey();
 
   bool _hudVisible = true;
+  bool _hudMounted = true;
   bool _scrubbing = false;
   double? _scrubValue;
   Timer? _hideTimer;
@@ -135,8 +135,11 @@ class _JellyfinPlayerScreenState extends State<JellyfinPlayerScreen> {
   }
 
   void _showHud() {
-    if (!_hudVisible) {
-      setState(() => _hudVisible = true);
+    if (!_hudVisible || !_hudMounted) {
+      setState(() {
+        _hudMounted = true;
+        _hudVisible = true;
+      });
     }
     _armHideTimer();
   }
@@ -454,160 +457,175 @@ class _JellyfinPlayerScreenState extends State<JellyfinPlayerScreen> {
                 _showHud();
               }
             },
-            child: ListenableBuilder(
-              listenable: _controller,
-              builder: (context, _) {
-                final item = _controller.currentItem;
-                final dur = _controller.duration;
-                final pos = _controller.position;
-                final durMs = dur.inMilliseconds;
-                final posFraction = durMs <= 0
-                    ? 0.0
-                    : (_scrubbing && _scrubValue != null
-                          ? _scrubValue!
-                          : (pos.inMilliseconds / durMs).clamp(0.0, 1.0));
-                final error =
-                    _controller.lastApiError?.localizedMessage(l10n) ??
-                    _controller.engineError;
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                RepaintBoundary(
+                  child: Center(
+                    child: _controller.videoController != null
+                        ? Video(
+                            controller: _controller.videoController!,
+                            controls: NoVideoControls,
+                            fill: AppPalette.terminalBase,
+                          )
+                        : const ColoredBox(
+                            color: AppPalette.terminalBase,
+                            child: SizedBox.expand(),
+                          ),
+                  ),
+                ),
+                ListenableBuilder(
+                  listenable: _controller,
+                  builder: (context, _) {
+                    final item = _controller.currentItem;
+                    final dur = _controller.duration;
+                    final error =
+                        _controller.lastApiError?.localizedMessage(l10n) ??
+                        _controller.engineError;
 
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Center(
-                      child: _controller.videoController != null
-                          ? Video(
-                              controller: _controller.videoController!,
-                              controls: NoVideoControls,
-                              fill: AppPalette.terminalBase,
-                            )
-                          : const ColoredBox(
-                              color: AppPalette.terminalBase,
-                              child: SizedBox.expand(),
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (_controller.isLoading || _controller.isBuffering)
+                          const Center(child: CircularProgressIndicator()),
+                        if (error != null)
+                          Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.xl24),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: AppSizes.dialogMaxWidth,
+                                ),
+                                child: GlassDialogSurface(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(
+                                      AppSpacing.xl,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.error_outline_rounded,
+                                          size: 28,
+                                          color: t.dangerText,
+                                        ),
+                                        const SizedBox(height: AppSpacing.md),
+                                        Text(
+                                          error,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 8,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypeScale.body.copyWith(
+                                            color: t.textTitle,
+                                          ),
+                                        ),
+                                        const SizedBox(height: AppSpacing.lg),
+                                        AppButton.primary(
+                                          label: l10n.jfPlayerRetry,
+                                          icon: Icons.refresh_rounded,
+                                          onPressed: () => _controller.start(),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
-                    ),
-                    if (_controller.isLoading || _controller.isBuffering)
-                      const Center(child: CircularProgressIndicator()),
-                    if (error != null)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.xl24),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              maxWidth: AppSizes.dialogMaxWidth,
+                          ),
+                        if (_controller.nextQueuedItem != null &&
+                            _controller.nextCountdownSeconds != null)
+                          Positioned(
+                            right: AppSpacing.xxl,
+                            bottom: 132,
+                            child: _NextUpOverlayCard(
+                              item: _controller.nextQueuedItem!,
+                              isPart: _controller.nextIsPart,
+                              seconds: _controller.nextCountdownSeconds!,
+                              onPlayNow: () => _controller.playNextNow(),
+                              onCancel: _controller.cancelNextCountdown,
                             ),
-                            child: GlassDialogSurface(
-                              child: Padding(
-                                padding: const EdgeInsets.all(AppSpacing.xl),
+                          ),
+                        if (_hudMounted)
+                          AnimatedOpacity(
+                            opacity: _hudVisible ? 1 : 0,
+                            duration: AppMotion.respecting(
+                              context,
+                              AppMotion.panel,
+                            ),
+                            onEnd: () {
+                              if (!_hudVisible && mounted && _hudMounted) {
+                                setState(() => _hudMounted = false);
+                              }
+                            },
+                            child: IgnorePointer(
+                              ignoring: !_hudVisible,
+                              child: RepaintBoundary(
                                 child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    Icon(
-                                      Icons.error_outline_rounded,
-                                      size: 28,
-                                      color: t.dangerText,
+                                    _PlayerTopBar(
+                                      item: item,
+                                      partIndex: _controller.currentPartIndex,
+                                      partCount: _controller.partQueue.length,
+                                      onBack: _exitPlayer,
+                                      window: window,
                                     ),
-                                    const SizedBox(height: AppSpacing.md),
-                                    Text(
-                                      error,
-                                      textAlign: TextAlign.center,
-                                      maxLines: 8,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypeScale.body.copyWith(
-                                        color: t.textTitle,
-                                      ),
-                                    ),
-                                    const SizedBox(height: AppSpacing.lg),
-                                    AppButton.primary(
-                                      label: l10n.jfPlayerRetry,
-                                      icon: Icons.refresh_rounded,
-                                      onPressed: () => _controller.start(),
+                                    const Spacer(),
+                                    _PlayerBottomHud(
+                                      controller: _controller,
+                                      duration: dur,
+                                      scrubbing: _scrubbing,
+                                      scrubValue: _scrubValue,
+                                      onScrubStart: () =>
+                                          setState(() => _scrubbing = true),
+                                      onScrubUpdate: (v) =>
+                                          setState(() => _scrubValue = v),
+                                      onScrubEnd: (v) {
+                                        setState(() {
+                                          _scrubbing = false;
+                                          _scrubValue = null;
+                                        });
+                                        if (dur > Duration.zero) {
+                                          unawaited(
+                                            _controller.seek(
+                                              Duration(
+                                                milliseconds:
+                                                    (dur.inMilliseconds * v)
+                                                        .round(),
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                      chaptersKey: _chaptersKey,
+                                      partsKey: _partsKey,
+                                      episodesKey: _episodesKey,
+                                      versionKey: _versionKey,
+                                      audioKey: _audioKey,
+                                      subtitlesKey: _subtitlesKey,
+                                      qualityKey: _qualityKey,
+                                      speedKey: _speedKey,
+                                      onChapters: _showChaptersMenu,
+                                      onParts: _showPartsMenu,
+                                      onEpisodes: _showEpisodesMenu,
+                                      onVersion: _showVersionMenu,
+                                      onAudio: _showAudioMenu,
+                                      onSubtitles: _showSubtitleMenu,
+                                      onQuality: _showQualityMenu,
+                                      onSpeed: _showSpeedMenu,
+                                      window: window,
                                     ),
                                   ],
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                    if (_controller.nextQueuedItem != null &&
-                        _controller.nextCountdownSeconds != null)
-                      Positioned(
-                        right: AppSpacing.xxl,
-                        bottom: 132,
-                        child: _NextUpOverlayCard(
-                          item: _controller.nextQueuedItem!,
-                          isPart: _controller.nextIsPart,
-                          seconds: _controller.nextCountdownSeconds!,
-                          onPlayNow: () => _controller.playNextNow(),
-                          onCancel: _controller.cancelNextCountdown,
-                        ),
-                      ),
-                    AnimatedOpacity(
-                      opacity: _hudVisible ? 1 : 0,
-                      duration: AppMotion.respecting(context, AppMotion.panel),
-                      child: IgnorePointer(
-                        ignoring: !_hudVisible,
-                        child: Column(
-                          children: [
-                            _PlayerTopBar(
-                              item: item,
-                              partIndex: _controller.currentPartIndex,
-                              partCount: _controller.partQueue.length,
-                              onBack: _exitPlayer,
-                              window: window,
-                            ),
-                            const Spacer(),
-                            _PlayerBottomHud(
-                              controller: _controller,
-                              position: pos,
-                              duration: dur,
-                              fraction: posFraction,
-                              onScrubStart: () =>
-                                  setState(() => _scrubbing = true),
-                              onScrubUpdate: (v) =>
-                                  setState(() => _scrubValue = v),
-                              onScrubEnd: (v) {
-                                setState(() {
-                                  _scrubbing = false;
-                                  _scrubValue = null;
-                                });
-                                if (dur > Duration.zero) {
-                                  unawaited(
-                                    _controller.seek(
-                                      Duration(
-                                        milliseconds: (dur.inMilliseconds * v)
-                                            .round(),
-                                      ),
-                                    ),
-                                  );
-                                }
-                              },
-                              chaptersKey: _chaptersKey,
-                              partsKey: _partsKey,
-                              episodesKey: _episodesKey,
-                              versionKey: _versionKey,
-                              audioKey: _audioKey,
-                              subtitlesKey: _subtitlesKey,
-                              qualityKey: _qualityKey,
-                              speedKey: _speedKey,
-                              onChapters: _showChaptersMenu,
-                              onParts: _showPartsMenu,
-                              onEpisodes: _showEpisodesMenu,
-                              onVersion: _showVersionMenu,
-                              onAudio: _showAudioMenu,
-                              onSubtitles: _showSubtitleMenu,
-                              onQuality: _showQualityMenu,
-                              onSpeed: _showSpeedMenu,
-                              window: window,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
+                      ],
+                    );
+                  },
+                ),
+              ],
             ),
           ),
         ),
@@ -642,9 +660,18 @@ class _PlayerTopBar extends StatelessWidget {
       if (partCount > 1) l10n.jfDetailPartLabel(partIndex + 1),
     ].join(' · ');
 
-    return GlassSurface(
-      fill: AppPalette.terminalChrome.withValues(alpha: 0.78),
-      blur: t.blurTopBar,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppPalette.terminalChrome.withValues(alpha: 0.88),
+            AppPalette.terminalChrome.withValues(alpha: 0.55),
+            AppPalette.terminalChrome.withValues(alpha: 0),
+          ],
+        ),
+      ),
       child: SizedBox(
         height: AppSizes.topBar,
         child: Stack(
@@ -698,9 +725,9 @@ class _PlayerTopBar extends StatelessWidget {
 
 class _PlayerBottomHud extends StatelessWidget {
   final JellyfinPlaybackController controller;
-  final Duration position;
   final Duration duration;
-  final double fraction;
+  final bool scrubbing;
+  final double? scrubValue;
   final VoidCallback onScrubStart;
   final ValueChanged<double> onScrubUpdate;
   final ValueChanged<double> onScrubEnd;
@@ -726,9 +753,9 @@ class _PlayerBottomHud extends StatelessWidget {
 
   const _PlayerBottomHud({
     required this.controller,
-    required this.position,
     required this.duration,
-    required this.fraction,
+    required this.scrubbing,
+    required this.scrubValue,
     required this.onScrubStart,
     required this.onScrubUpdate,
     required this.onScrubEnd,
@@ -755,202 +782,231 @@ class _PlayerBottomHud extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final t = context.tokens;
+    final durMs = duration.inMilliseconds;
 
-    return GlassSurface(
-      fill: AppPalette.terminalChrome.withValues(alpha: 0.84),
-      blur: t.blurPanel,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xl24,
-        AppSpacing.md12,
-        AppSpacing.xl24,
-        AppSpacing.lg,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+          colors: [
+            AppPalette.terminalChrome.withValues(alpha: 0.92),
+            AppPalette.terminalChrome.withValues(alpha: 0.72),
+            AppPalette.terminalChrome.withValues(alpha: 0),
+          ],
+        ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _ChapterSeekBar(
-            fraction: fraction,
-            duration: duration,
-            chapters: controller.chapters,
-            onScrubStart: onScrubStart,
-            onScrubUpdate: onScrubUpdate,
-            onScrubEnd: onScrubEnd,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            children: [
-              Text(
-                formatPlaybackDuration(position),
-                style: t.monoSmall.copyWith(color: AppPalette.onTerminal),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                '/',
-                style: t.monoSmall.copyWith(color: AppPalette.onTerminalFaint),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                formatPlaybackDuration(duration),
-                style: t.monoSmall.copyWith(color: AppPalette.onTerminalMuted),
-              ),
-              const Spacer(),
-              AppIconButton(
-                icon: controller.isPlaying
-                    ? Icons.pause_rounded
-                    : Icons.play_arrow_rounded,
-                onPressed: () => controller.togglePlayPause(),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              AppIconButton(
-                icon: Icons.replay_10_rounded,
-                onPressed: () =>
-                    controller.seekRelative(const Duration(seconds: -10)),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              AppIconButton(
-                icon: Icons.forward_10_rounded,
-                onPressed: () =>
-                    controller.seekRelative(const Duration(seconds: 10)),
-              ),
-              if (controller.hasEpisodeQueue) ...[
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl24,
+          AppSpacing.lg,
+          AppSpacing.xl24,
+          AppSpacing.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ValueListenableBuilder<Duration>(
+              valueListenable: controller.positionNotifier,
+              builder: (_, pos, _) {
+                final fraction = durMs <= 0
+                    ? 0.0
+                    : (scrubbing && scrubValue != null
+                          ? scrubValue!
+                          : (pos.inMilliseconds / durMs).clamp(0.0, 1.0));
+                return _ChapterSeekBar(
+                  fraction: fraction,
+                  duration: duration,
+                  chapters: controller.chapters,
+                  onScrubStart: onScrubStart,
+                  onScrubUpdate: onScrubUpdate,
+                  onScrubEnd: onScrubEnd,
+                );
+              },
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: [
+                ValueListenableBuilder<Duration>(
+                  valueListenable: controller.positionNotifier,
+                  builder: (_, pos, _) => Text(
+                    formatPlaybackDuration(pos),
+                    style: t.monoSmall.copyWith(color: AppPalette.onTerminal),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Text(
+                  '/',
+                  style: t.monoSmall.copyWith(
+                    color: AppPalette.onTerminalFaint,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Text(
+                  formatPlaybackDuration(duration),
+                  style: t.monoSmall.copyWith(
+                    color: AppPalette.onTerminalMuted,
+                  ),
+                ),
+                const Spacer(),
+                AppIconButton(
+                  icon: controller.isPlaying
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  onPressed: () => controller.togglePlayPause(),
+                ),
                 const SizedBox(width: AppSpacing.xs),
                 AppIconButton(
-                  icon: Icons.skip_previous_rounded,
-                  onPressed: controller.currentEpisodeIndex > 0
-                      ? () => controller.selectEpisode(
-                          controller.currentEpisodeIndex - 1,
-                        )
-                      : null,
+                  icon: Icons.replay_10_rounded,
+                  onPressed: () =>
+                      controller.seekRelative(const Duration(seconds: -10)),
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 AppIconButton(
-                  icon: Icons.skip_next_rounded,
-                  onPressed:
-                      controller.currentEpisodeIndex + 1 <
-                          controller.episodeQueue.length
-                      ? () => controller.selectEpisode(
-                          controller.currentEpisodeIndex + 1,
-                        )
-                      : null,
+                  icon: Icons.forward_10_rounded,
+                  onPressed: () =>
+                      controller.seekRelative(const Duration(seconds: 10)),
                 ),
-              ],
-              const Spacer(),
-              AppIconButton(
-                icon: controller.volume <= 0
-                    ? Icons.volume_off_rounded
-                    : Icons.volume_up_rounded,
-                tooltip: controller.volume <= 0
-                    ? l10n.jfPlayerUnmute
-                    : l10n.jfPlayerMute,
-                onPressed: () =>
-                    controller.setVolume(controller.volume <= 0 ? 100 : 0),
-              ),
-              SizedBox(
-                // Fixed compact volume slider width from prototype player HUD.
-                width: 90,
-                child: Slider(
-                  value: controller.volume.clamp(0, 100),
-                  max: 100,
-                  onChanged: (v) => controller.setVolume(v),
+                if (controller.hasEpisodeQueue) ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  AppIconButton(
+                    icon: Icons.skip_previous_rounded,
+                    onPressed: controller.currentEpisodeIndex > 0
+                        ? () => controller.selectEpisode(
+                            controller.currentEpisodeIndex - 1,
+                          )
+                        : null,
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  AppIconButton(
+                    icon: Icons.skip_next_rounded,
+                    onPressed:
+                        controller.currentEpisodeIndex + 1 <
+                            controller.episodeQueue.length
+                        ? () => controller.selectEpisode(
+                            controller.currentEpisodeIndex + 1,
+                          )
+                        : null,
+                  ),
+                ],
+                const Spacer(),
+                AppIconButton(
+                  icon: controller.volume <= 0
+                      ? Icons.volume_off_rounded
+                      : Icons.volume_up_rounded,
+                  tooltip: controller.volume <= 0
+                      ? l10n.jfPlayerUnmute
+                      : l10n.jfPlayerMute,
+                  onPressed: () =>
+                      controller.setVolume(controller.volume <= 0 ? 100 : 0),
                 ),
-              ),
-              if (controller.chapters.isNotEmpty) ...[
-                const SizedBox(width: AppSpacing.xs),
-                KeyedSubtree(
-                  key: chaptersKey,
-                  child: AppButton(
-                    label: l10n.jfPlayerChapters,
-                    height: AppSizes.controlSm,
-                    onPressed: onChapters,
+                SizedBox(
+                  // Fixed compact volume slider width from prototype player HUD.
+                  width: 90,
+                  child: Slider(
+                    value: controller.volume.clamp(0, 100),
+                    max: 100,
+                    onChanged: (v) => controller.setVolume(v),
                   ),
                 ),
-              ],
-              if (controller.hasMultipleParts) ...[
+                if (controller.chapters.isNotEmpty) ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  KeyedSubtree(
+                    key: chaptersKey,
+                    child: AppButton(
+                      label: l10n.jfPlayerChapters,
+                      height: AppSizes.controlSm,
+                      onPressed: onChapters,
+                    ),
+                  ),
+                ],
+                if (controller.hasMultipleParts) ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  KeyedSubtree(
+                    key: partsKey,
+                    child: AppButton(
+                      label: l10n.jfPlayerParts,
+                      height: AppSizes.controlSm,
+                      onPressed: onParts,
+                    ),
+                  ),
+                ],
+                if (controller.hasEpisodeQueue) ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  KeyedSubtree(
+                    key: episodesKey,
+                    child: AppButton(
+                      label: l10n.jfPlayerEpisodes,
+                      height: AppSizes.controlSm,
+                      onPressed: onEpisodes,
+                    ),
+                  ),
+                ],
+                if (controller.availableMediaSources.length > 1) ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  KeyedSubtree(
+                    key: versionKey,
+                    child: AppButton(
+                      label: l10n.jfPlayerVersion,
+                      height: AppSizes.controlSm,
+                      onPressed: onVersion,
+                    ),
+                  ),
+                ],
                 const SizedBox(width: AppSpacing.xs),
                 KeyedSubtree(
-                  key: partsKey,
+                  key: audioKey,
                   child: AppButton(
-                    label: l10n.jfPlayerParts,
+                    label: l10n.jfPlayerAudio,
+                    icon: Icons.audiotrack_rounded,
                     height: AppSizes.controlSm,
-                    onPressed: onParts,
+                    onPressed: controller.audioStreams.isNotEmpty
+                        ? onAudio
+                        : null,
                   ),
                 ),
-              ],
-              if (controller.hasEpisodeQueue) ...[
                 const SizedBox(width: AppSpacing.xs),
                 KeyedSubtree(
-                  key: episodesKey,
+                  key: subtitlesKey,
                   child: AppButton(
-                    label: l10n.jfPlayerEpisodes,
+                    label: l10n.jfPlayerSubtitles,
+                    icon: Icons.closed_caption_rounded,
                     height: AppSizes.controlSm,
-                    onPressed: onEpisodes,
+                    onPressed: onSubtitles,
                   ),
                 ),
-              ],
-              if (controller.availableMediaSources.length > 1) ...[
                 const SizedBox(width: AppSpacing.xs),
                 KeyedSubtree(
-                  key: versionKey,
+                  key: qualityKey,
                   child: AppButton(
-                    label: l10n.jfPlayerVersion,
+                    label: l10n.jfPlayerQuality,
                     height: AppSizes.controlSm,
-                    onPressed: onVersion,
+                    onPressed: onQuality,
                   ),
                 ),
+                const SizedBox(width: AppSpacing.xs),
+                KeyedSubtree(
+                  key: speedKey,
+                  child: AppButton(
+                    label: '${controller.rate}x',
+                    height: AppSizes.controlSm,
+                    onPressed: onSpeed,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                AppIconButton(
+                  icon: window.isMaximized
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.fullscreen_rounded,
+                  tooltip: window.isMaximized
+                      ? l10n.jfPlayerExitFullscreen
+                      : l10n.jfPlayerFullscreen,
+                  onPressed: () => window.toggleMaximize(),
+                ),
               ],
-              const SizedBox(width: AppSpacing.xs),
-              KeyedSubtree(
-                key: audioKey,
-                child: AppButton(
-                  label: l10n.jfPlayerAudio,
-                  icon: Icons.audiotrack_rounded,
-                  height: AppSizes.controlSm,
-                  onPressed: controller.audioStreams.isNotEmpty
-                      ? onAudio
-                      : null,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              KeyedSubtree(
-                key: subtitlesKey,
-                child: AppButton(
-                  label: l10n.jfPlayerSubtitles,
-                  icon: Icons.closed_caption_rounded,
-                  height: AppSizes.controlSm,
-                  onPressed: onSubtitles,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              KeyedSubtree(
-                key: qualityKey,
-                child: AppButton(
-                  label: l10n.jfPlayerQuality,
-                  height: AppSizes.controlSm,
-                  onPressed: onQuality,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              KeyedSubtree(
-                key: speedKey,
-                child: AppButton(
-                  label: '${controller.rate}x',
-                  height: AppSizes.controlSm,
-                  onPressed: onSpeed,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              AppIconButton(
-                icon: window.isMaximized
-                    ? Icons.fullscreen_exit_rounded
-                    : Icons.fullscreen_rounded,
-                tooltip: window.isMaximized
-                    ? l10n.jfPlayerExitFullscreen
-                    : l10n.jfPlayerFullscreen,
-                onPressed: () => window.toggleMaximize(),
-              ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

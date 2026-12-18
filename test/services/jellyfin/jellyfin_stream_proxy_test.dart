@@ -61,6 +61,7 @@ void main() {
     addTearDown(proxy.close);
 
     expect(proxy.isRunning, isTrue);
+    expect(proxy.runsInBackgroundIsolate, isTrue);
     final wrappedPlaylist = proxy.wrapUrl(
       '$baseUrl/Videos/item1/master.m3u8?ApiKey=secret-token',
     );
@@ -112,5 +113,8 @@ void main() {
     expect(receivedRange, 'bytes=2-5');
     expect(segmentRes.headers[HttpHeaders.contentRangeHeader], 'bytes 2-5/8');
     expect(segmentRes.bodyBytes, [2, 3, 4, 5]);
+
+    await proxy.close();
+    expect(proxy.isRunning, isFalse);
   });
 }
