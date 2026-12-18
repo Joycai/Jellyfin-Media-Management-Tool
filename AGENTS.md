@@ -7,7 +7,7 @@ Read the relevant sections of [subsystem invariants](docs/architecture/agent-inv
 ## Project overview
 
 - Flutter **desktop** app for Windows/macOS/Linux. There are no `android/`, `ios/` or `web/` directories — those targets are not supported, and `flutter create` scaffolding for them should not be re-added.
-- A local file-management tool that organizes media libraries to match Jellyfin's [naming conventions](https://jellyfin.org/docs/general/server/media/naming/). It does **not** talk to Jellyfin servers — there is no API client or auth; everything is filesystem operations.
+- A dual-mode desktop app: the **Files** tab is a pure local file-management tool that organizes media libraries and scrapes NFO/artwork to match Jellyfin's [naming conventions](https://jellyfin.org/docs/general/server/media/naming/) (without touching Jellyfin APIs), while the **Library** tab is an Infuse-style Jellyfin client (`lib/services/jellyfin/`, `lib/widgets/library/`) connecting to an existing Jellyfin server for browsing and playback.
 - The primary workflow is **AI-driven**: point it at a folder, an LLM proposes a move/rename plan, the user reviews and edits the plan in a preview dialog, and only then does anything touch disk. Every applied batch writes an undo manifest.
 - Dart SDK `^3.14.0`. Current app version: `1.3.4+8`.
 
@@ -45,9 +45,9 @@ Read the relevant sections of [subsystem invariants](docs/architecture/agent-inv
 
 ## Source layout
 
-`lib/` is organized by **feature, not by layer**. Every UI area is a folder under `lib/widgets/` (`ai`, `dialogs`, `file_browser`, `glass`, `home`, `onboarding`, `scrape`, `settings`, `shell`, `sidebar`, `tasks`, `ui`), and the screen that owns an area lives in it — `HomeScreen` in `lib/widgets/home/`, `SettingsScreen` beside its section files. There is no `lib/screens/`.
+`lib/` is organized by **feature, not by layer**. Every UI area is a folder under `lib/widgets/` (`ai`, `dialogs`, `file_browser`, `glass`, `home`, `library`, `onboarding`, `scrape`, `settings`, `shell`, `sidebar`, `tasks`, `ui`), and the screen that owns an area lives in it — `HomeScreen` in `lib/widgets/home/`, `SettingsScreen` beside its section files. There is no `lib/screens/`.
 
-`lib/services/` splits the same way: a service belonging to one pipeline lives in that pipeline's folder — `ai/`, `organize/`, `scrape/`, `metadata/`, `agent/`, `thumbnails/`, `transfer/`. Only app-wide services stay loose at the top (`settings_service`, `file_browser_service`, `file_label_service`, `font_service`, `history_service`, `task_service`), with the two pure helpers every pipeline uses, `path_safety` and `gpu_info`.
+`lib/services/` splits the same way: a service belonging to one pipeline lives in that pipeline's folder — `ai/`, `jellyfin/`, `organize/`, `scrape/`, `metadata/`, `agent/`, `thumbnails/`, `transfer/`. Only app-wide services stay loose at the top (`settings_service`, `file_browser_service`, `file_label_service`, `font_service`, `history_service`, `task_service`), with the two pure helpers every pipeline uses, `path_safety` and `gpu_info`.
 
 **`test/` mirrors `lib/` path for path** (`test/main_test.dart` boots `lib/main.dart`), so "is this covered?" is answered by looking. A moved library moves its test in the same commit. `test/helpers/` (in-memory FS, scripted AI provider) and `test/fixtures/` are the only exceptions.
 

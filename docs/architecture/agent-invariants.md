@@ -4,7 +4,7 @@ These are the detailed coding rules linked from [AGENTS.md](../../AGENTS.md). Re
 
 ### App shell
 
-`lib/main.dart` initializes services, then runs `MyApp` → `HomeScreen` (or `OnboardingScreen` until `settings.onboardingSeen`). **No router**: full-page surfaces are `Navigator.push`, everything else is a dialog. `HomeScreen` is `AppSidebar` (244px) | `MediaTable` | `AiAssistantPanel` (352px) over a 28px status bar, with sections Files, Library (placeholder), Tasks.
+`lib/main.dart` initializes services, then runs `MyApp` → `HomeScreen` (or `OnboardingScreen` until `settings.onboardingSeen`). **No router**: full-page surfaces are `Navigator.push`, everything else is a dialog. `HomeScreen` is `AppSidebar` (244px) | `MediaTable` | `AiAssistantPanel` (352px) over a 28px status bar, with sections Files, Library (`LibraryShell`), Tasks.
 
 - **Init order matters.** `AiProfilesService.init()` runs *before* `SettingsService.init()` (it migrates AI keys out of the legacy `config.json`, which `SettingsService` would otherwise rewrite without them). `FontService.init()` + `loadIfDownloaded()` complete before `runApp`, or the first frame flashes the system font.
 - **The OS title bar is hidden**; one 48px bar carries brand, tabs, search, actions and — on Windows/Linux — our own 46x48 caption buttons. Every full-page route therefore needs `SecondaryTitleBar` or the window loses its drag region and buttons. `AppShell` deliberately does not clip (the OS rounds the frameless window).
@@ -17,11 +17,13 @@ Title bar, Snap Layouts, macOS traffic lights, GPU adapter and the thumbnail wor
 
 ### Services
 
-Ten `ChangeNotifier`s are registered in `lib/main.dart`:
+Twelve `ChangeNotifier`s are registered in `lib/main.dart`:
 
 | Service | Owns |
 |---|---|
 | [settings_service.dart](../../lib/services/settings_service.dart) | Theme, locale, accent, glass intensity, font choice, favorites, recents (cap 8), onboarding flag → `config.json`; search sites → `sites.json` |
+| [jellyfin_auth_service.dart](../../lib/services/jellyfin/jellyfin_auth_service.dart) | Saved Jellyfin servers, persistent UUID `deviceId`, Quick Connect / password auth, playback preferences → `jellyfin_servers.json` |
+| [jellyfin_library_service.dart](../../lib/services/jellyfin/jellyfin_library_service.dart) | Connected Jellyfin views, Discover Home rails, paginated grid, search, detail bundles, watched/favorite state |
 | [ai_profiles_service.dart](../../lib/services/ai/ai_profiles_service.dart) | AI channels (key + host), their routes (protocols) and models, and which model each task runs on → `ai_profiles.json` |
 | [ai_service.dart](../../lib/services/ai/ai_service.dart) | Live `AiConfig`, connection status, **the single current `OrganizePlan`**, usage stats |
 | [file_browser_service.dart](../../lib/services/file_browser_service.dart) | Current directory, file list, focus + multi-selection, sort state, `FileSystemEvent` watcher |
@@ -32,7 +34,7 @@ Ten `ChangeNotifier`s are registered in `lib/main.dart`:
 | [scrape_service.dart](../../lib/services/scrape/scrape_service.dart) | One scrape at a time: fetch → extract → merge plan → commit |
 | [file_clipboard.dart](../../lib/services/transfer/file_clipboard.dart) | The file browser's copy/cut clipboard: absolute paths + mode, in memory only |
 
-[apply_controller.dart](../../lib/services/organize/apply_controller.dart) and [transfer_controller.dart](../../lib/services/transfer/transfer_controller.dart) are `ChangeNotifier`s but **not** registered — one per apply / per paste, owned by its `OrganizerTask`. Everything else is plain: the `AiProvider`s, `AiHttp`, `AiCancelToken`, the agent runtime and its agents, `path_safety`, `organize_service` (one top-level function), `gpu_info`, and all models.
+[apply_controller.dart](../../lib/services/organize/apply_controller.dart), [transfer_controller.dart](../../lib/services/transfer/transfer_controller.dart), and [jellyfin_playback_controller.dart](../../lib/services/jellyfin/jellyfin_playback_controller.dart) are `ChangeNotifier`s but **not** registered — one per apply / per paste / per active player screen. Everything else is plain: the `AiProvider`s, `AiHttp`, `AiCancelToken`, [jellyfin_client.dart](../../lib/services/jellyfin/jellyfin_client.dart), the agent runtime and its agents, `path_safety`, `organize_service` (one top-level function), `gpu_info`, and all models.
 
 `AiService.updateConfig` is called from a widget `build()`, so it early-returns when unchanged and defers `notifyListeners` to a post-frame callback. Breaking either causes "setState() during build".
 
@@ -102,13 +104,14 @@ A second pipeline, parallel to organize and sharing only `AiProvider`: product-p
 - Folder refresh re-fetches only pages recorded in the NFO's `<!-- scraped from … -->` comment, applies default merge plans, is serial, and writes one manifest.
 - `test/fixtures/giga_product_7743.html` is real markup pinning duplicated ids and folded/expanded synopsis copies.
 
-Not done yet: the Library section, recipe import/export, feeding scraped title/year into organize. The full list is `docs/spec/ui-redesign/backlog.md`.
+Not done yet: recipe import/export, feeding scraped title/year into organize, and Phase 2 local hardware-accelerated Jellyfin Direct Play (M5). The full list is `docs/spec/ui-redesign/backlog.md`.
 
 ### Persistence
 
 Everything lives in the `path_provider` application-support directory, as hand-rolled JSON in the owning service:
 
 - `config.json` — settings (debounced 250ms, flushed on dispose). A legacy `performance_mode: true` migrates to `glass_intensity: 0` and the key is dropped. `baked_glass` defaults to true.
+- `jellyfin_servers.json` — Jellyfin client device UUID (`deviceId`), saved server URLs & tokens, and playback/transcoding prefs (`"v": 1`), isolated from theme sliders.
 - `ai_profiles.json` — AI channels, routes, models, task assignments and keys (`"v": 2`), kept separate so a slider drag never rewrites keys. A file without `channels` is read as flat profiles, byte-identically; a flat `ai_services` mirror is still written for older builds
 - `ai_learned.json` — what each route refused or ignored ([learned_behaviour.dart](../../lib/services/ai/learned_behaviour.dart)); holds a key hash, never a key
 - `logs/api-<date>.jsonl` — the opt-in AI request log ([api_log.dart](../../lib/services/ai/api_log.dart), Settings → Privacy, 7 days): every body sent, no headers, no query strings, images replaced by their length and strings over 2 KB cut to their first 200 characters
@@ -149,7 +152,7 @@ Read [rendering-and-theming.md](../../docs/architecture/rendering-and-theming.md
 
 ### media_kit
 
-Used for exactly one thing: playing a local video in [preview_dialog.dart](../../lib/widgets/dialogs/preview_dialog.dart), plus `MediaKit.ensureInitialized()` in `main()`. No metadata extraction or duration probing. Migrating to `video_player` was evaluated and rejected (no official Windows/Linux support; Media Foundation can't play what the host lacks codecs for) — don't revisit without new information.
+Used for local video previews in [preview_dialog.dart](../../lib/widgets/dialogs/preview_dialog.dart) and streaming playback in [jellyfin_player_screen.dart](../../lib/widgets/library/jellyfin_player_screen.dart) via [MediaKitVideoBackend](../../lib/services/jellyfin/jellyfin_playback_controller.dart), plus `MediaKit.ensureInitialized()` in `main()`. Phase 1 uses Jellyfin server-side HLS transcoding with `SubtitleTrack.uri` for external text subtitles and server burn-in (`SubtitleMethod: Encode`) for bitmap subtitles. Migrating to `video_player` was evaluated and rejected (no official Windows/Linux support; Media Foundation can't play what the host lacks codecs for) — don't revisit without new information.
 
 ### Thumbnails
 

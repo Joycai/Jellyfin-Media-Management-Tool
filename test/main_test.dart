@@ -5,6 +5,8 @@ import 'package:jellyfin_media_management_tool/services/ai/ai_service.dart';
 import 'package:jellyfin_media_management_tool/services/file_browser_service.dart';
 import 'package:jellyfin_media_management_tool/services/font_service.dart';
 import 'package:jellyfin_media_management_tool/services/history_service.dart';
+import 'package:jellyfin_media_management_tool/services/jellyfin/jellyfin_auth_service.dart';
+import 'package:jellyfin_media_management_tool/services/jellyfin/jellyfin_library_service.dart';
 import 'package:jellyfin_media_management_tool/services/settings_service.dart';
 import 'package:jellyfin_media_management_tool/widgets/ui/glass_cover.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,11 +19,20 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1280, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
+    final jellyfinAuth = JellyfinAuthService();
+    final jellyfinLib = JellyfinLibraryService(auth: jellyfinAuth);
+    addTearDown(jellyfinLib.dispose);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
           ChangeNotifierProvider<SettingsService>.value(
             value: SettingsService(),
+          ),
+          ChangeNotifierProvider<JellyfinAuthService>.value(
+            value: jellyfinAuth,
+          ),
+          ChangeNotifierProvider<JellyfinLibraryService>.value(
+            value: jellyfinLib,
           ),
           ChangeNotifierProvider<AiProfilesService>.value(
             value: AiProfilesService(),

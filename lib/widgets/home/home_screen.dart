@@ -10,6 +10,8 @@ import '../../models/file_entry.dart';
 import '../../services/ai/ai_service.dart';
 import '../../services/file_browser_service.dart';
 import '../../services/history_service.dart';
+import '../../services/jellyfin/jellyfin_auth_service.dart';
+import '../../services/jellyfin/jellyfin_library_service.dart';
 import '../../services/settings_service.dart';
 import '../../services/task_service.dart';
 import '../../services/transfer/file_clipboard.dart';
@@ -23,6 +25,7 @@ import '../dialogs/title_hint_dialog.dart';
 import '../file_browser/file_context_menu.dart';
 import '../file_browser/file_transfer_flow.dart';
 import '../file_browser/media_table.dart';
+import '../library/library_shell.dart';
 import '../scrape/scrape_flow.dart';
 import '../settings/settings_screen.dart';
 import '../shell/app_shell.dart';
@@ -30,7 +33,6 @@ import '../shell/app_title_bar.dart';
 import '../shell/window_state.dart';
 import '../sidebar/app_sidebar.dart';
 import '../tasks/tasks_screen.dart';
-import '../ui/glass_surface.dart';
 
 /// 应用外壳：一条 48px 统一顶栏之下的三栏骨架（2.6）。
 ///
@@ -249,11 +251,19 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() => _historyOpen = false);
   }
 
+  void _refreshActiveSection() {
+    if (_section == AppSection.library) {
+      unawaited(context.read<JellyfinLibraryService>().refreshAll());
+    } else {
+      context.read<FileBrowserService>().refresh();
+    }
+  }
+
   Map<AppShortcutId, VoidCallback> _shortcutHandlers() {
     final browser = context.read<FileBrowserService>();
     return {
       AppShortcutId.focusSearch: _searchFocus.requestFocus,
-      AppShortcutId.refresh: browser.refresh,
+      AppShortcutId.refresh: _refreshActiveSection,
       AppShortcutId.parentFolder: browser.goToParent,
       AppShortcutId.openFolder: _pickFolder,
       AppShortcutId.selectAll: _selectAll,
@@ -308,7 +318,7 @@ class _HomeScreenState extends State<HomeScreen> {
               searchShortcut: shortcutLabel(AppShortcutId.focusSearch),
               onHistory: _openHistory,
               historyButtonKey: _historyButtonKey,
-              onRefresh: context.read<FileBrowserService>().refresh,
+              onRefresh: _refreshActiveSection,
               onSettings: () => SettingsScreen.show(context),
               historyHasNews: hasUndoable && !_historySeen,
               historyOpen: _historyOpen,
@@ -394,7 +404,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         );
       case AppSection.library:
-        return const _LibraryPlaceholder();
+        final collapsed =
+            _sidebarCollapsed ?? (width < AppSizes.breakpointCompact);
+        return LibraryShell(searchQuery: _search, sidebarCollapsed: collapsed);
       case AppSection.tasks:
         return const TasksScreen();
     }
@@ -404,6 +416,41 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _statusBar() {
     final l10n = AppLocalizations.of(context)!;
     final t = context.tokens;
+    if (_section == AppSection.library) {
+      final auth = context.watch<JellyfinAuthService>();
+      final lib = context.watch<JellyfinLibraryService>();
+      final server = auth.activeServer;
+      final dot = switch (auth.connectionState) {
+        JellyfinConnectionState.connected => t.success,
+        JellyfinConnectionState.sessionExpired => t.warning,
+        JellyfinConnectionState.error => t.danger,
+        _ => t.textMuted,
+      };
+      return AppStatusBar(
+        leading: [
+          Text(
+            _sectionLabel(l10n),
+            style: AppTypeScale.caption.copyWith(color: t.textSecondary),
+          ),
+          if (auth.isAuthenticated && lib.section != LibrarySectionKind.home)
+            Text(
+              l10n.jfItemsCount(lib.gridTotalCount),
+              style: t.monoSmall.copyWith(color: t.textMuted),
+            ),
+        ],
+        trailing: [
+          StatusDot(
+            color: dot,
+            label: server != null && auth.isAuthenticated
+                ? l10n.jfConnectedStatus(server.name)
+                : (auth.connectionState ==
+                          JellyfinConnectionState.sessionExpired
+                      ? l10n.jfSessionExpiredShort
+                      : l10n.jfNotConnected),
+          ),
+        ],
+      );
+    }
     if (_section != AppSection.files) {
       return AppStatusBar(leading: [Text(_sectionLabel(l10n))]);
     }
@@ -438,56 +485,4 @@ class _HomeScreenState extends State<HomeScreen> {
     AppSection.library => l10n.tabLibrary,
     AppSection.tasks => l10n.tabTasks,
   };
-}
-
-/// 媒体库分区还没有实现（03 的网格 / 详情稿）。
-///
-/// 按任务要求：**先以设计稿的「占位」方式完成**，能力本身进 backlog
-/// （`docs/spec/ui-redesign/backlog.md`）。占位仍然走完整的令牌与卡片规范，
-/// 这样它接上真实数据时不需要再改一遍样式。
-class _LibraryPlaceholder extends StatelessWidget {
-  const _LibraryPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final l10n = AppLocalizations.of(context)!;
-    return Padding(
-      padding: const EdgeInsets.all(AppSizes.contentPaddingH),
-      child: AppCard(
-        padding: const EdgeInsets.all(AppSpacing.xxl40),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: t.aiSurface,
-                  borderRadius: BorderRadius.circular(AppRadii.panel),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.video_library_rounded,
-                  size: 24,
-                  color: t.aiText,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Text(
-                l10n.tabLibrary,
-                style: AppTypeScale.heading.copyWith(color: t.textTitle),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                l10n.comingSoon,
-                style: AppTypeScale.caption.copyWith(color: t.textSecondary),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

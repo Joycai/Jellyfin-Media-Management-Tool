@@ -2940,4 +2940,439 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get aiVisionAllowFramesHint =>
       'Off by default: frames leave this computer. Organize uses them only for videos whose names say nothing, and every group decided that way is flagged for review.';
+
+  @override
+  String get secJellyfin => 'Jellyfin';
+
+  @override
+  String get jfServerTitle => 'Jellyfin Server';
+
+  @override
+  String get jfConnectServer => 'Connect Jellyfin Server';
+
+  @override
+  String get jfConnectTitle => 'Connect to Jellyfin';
+
+  @override
+  String get jfConnectSubtitle =>
+      'Sign in to an existing Jellyfin server to browse libraries and stream media.';
+
+  @override
+  String get jfServerUrl => 'Server URL';
+
+  @override
+  String get jfServerUrlHint =>
+      'https://jellyfin.example.com:8920 or http://192.168.1.10:8096';
+
+  @override
+  String get jfProbeServer => 'Connect';
+
+  @override
+  String get jfProbing => 'Checking server…';
+
+  @override
+  String jfServerVerified(String name, String version) {
+    return '$name · Jellyfin $version';
+  }
+
+  @override
+  String get jfAuthQuickConnect => 'Quick Connect';
+
+  @override
+  String get jfAuthPassword => 'Username & Password';
+
+  @override
+  String get jfQuickConnectGetCode => 'Get Quick Connect Code';
+
+  @override
+  String get jfQuickConnectRefresh => 'New Code';
+
+  @override
+  String get jfQuickConnectCopy => 'Copy Code';
+
+  @override
+  String get jfQuickConnectCopied => 'Code copied';
+
+  @override
+  String get jfQuickConnectWaiting =>
+      'Approve this code in Jellyfin → Dashboard / Quick Connect. Waiting for approval…';
+
+  @override
+  String get jfQuickConnectDisabled =>
+      'Quick Connect is disabled on this server. Sign in with your username and password.';
+
+  @override
+  String get jfUsername => 'Username';
+
+  @override
+  String get jfPassword => 'Password';
+
+  @override
+  String get jfSignIn => 'Sign In';
+
+  @override
+  String get jfSigningIn => 'Signing in…';
+
+  @override
+  String get jfDisconnect => 'Disconnect';
+
+  @override
+  String get jfRemoveServer => 'Remove';
+
+  @override
+  String get jfSwitchServer => 'Switch Server';
+
+  @override
+  String get jfSavedServers => 'Saved Servers';
+
+  @override
+  String get jfReauthenticate => 'Sign In Again';
+
+  @override
+  String jfSessionExpired(String server) {
+    return 'Session expired for $server. Sign in again to restore access.';
+  }
+
+  @override
+  String jfConnectedStatus(String server) {
+    return 'Connected · $server';
+  }
+
+  @override
+  String get jfNotConnected => 'Not connected';
+
+  @override
+  String get jfSessionExpiredShort => 'Session expired';
+
+  @override
+  String get jfErrInvalidUrl =>
+      'Please enter a valid http:// or https:// server address.';
+
+  @override
+  String get jfErrUnauthorized =>
+      'Incorrect username, password, or expired session.';
+
+  @override
+  String get jfErrNotFound =>
+      'Jellyfin endpoint not found. Check the server URL.';
+
+  @override
+  String jfErrServerError(int code) {
+    return 'Server returned an error ($code).';
+  }
+
+  @override
+  String get jfErrTimeout =>
+      'Connection timed out. Check that the server is reachable.';
+
+  @override
+  String get jfErrTls => 'TLS certificate validation failed for this server.';
+
+  @override
+  String get jfErrNetwork => 'Could not reach the Jellyfin server.';
+
+  @override
+  String get jfErrInvalidResponse =>
+      'Unexpected response from server. Is this a Jellyfin server?';
+
+  @override
+  String get jfWelcomeTitle => 'Stream Your Jellyfin Library';
+
+  @override
+  String get jfWelcomeSubtitle =>
+      'Connect to an already-running Jellyfin server for an Infuse-style poster wall, multi-part & multi-version playback, and audio or subtitle track switching.';
+
+  @override
+  String get jfNavDiscover => 'Discover';
+
+  @override
+  String get jfNavLibraries => 'Libraries';
+
+  @override
+  String get jfNavPersonal => 'My Library';
+
+  @override
+  String get jfNavContinueWatching => 'Continue Watching';
+
+  @override
+  String get jfNavFavorites => 'Favorites';
+
+  @override
+  String get jfHomeContinueWatching => 'Continue Watching';
+
+  @override
+  String get jfHomeNextUp => 'Next Up';
+
+  @override
+  String jfHomeRecentlyAdded(String name) {
+    return 'Recently Added · $name';
+  }
+
+  @override
+  String get jfHomeEmpty => 'No media found on this server yet.';
+
+  @override
+  String get jfHeroPlay => 'Play';
+
+  @override
+  String get jfHeroResume => 'Resume';
+
+  @override
+  String get jfHeroDetails => 'Details';
+
+  @override
+  String get jfViewAll => 'View All';
+
+  @override
+  String jfItemsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items',
+      one: '1 item',
+      zero: '0 items',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String jfSearchResults(String query) {
+    return 'Search · “$query”';
+  }
+
+  @override
+  String get jfSortLabel => 'Sort';
+
+  @override
+  String get jfSortDateAdded => 'Date Added';
+
+  @override
+  String get jfSortName => 'Name';
+
+  @override
+  String get jfSortReleaseDate => 'Release Date';
+
+  @override
+  String get jfSortRating => 'Community Rating';
+
+  @override
+  String get jfSortRandom => 'Random';
+
+  @override
+  String get jfViewGrid => 'Grid';
+
+  @override
+  String get jfViewList => 'List';
+
+  @override
+  String get jfFilterAll => 'All';
+
+  @override
+  String get jfFilterUnwatched => 'Unwatched';
+
+  @override
+  String get jfFilterWatched => 'Watched';
+
+  @override
+  String get jfFilterFavorite => 'Favorites';
+
+  @override
+  String get jfFilterAllGenres => 'All Genres';
+
+  @override
+  String get jfGridEmpty => 'No matching items found.';
+
+  @override
+  String get jfLoadMore => 'Load More';
+
+  @override
+  String get jfDetailMarkWatched => 'Mark Watched';
+
+  @override
+  String get jfDetailWatched => 'Watched';
+
+  @override
+  String get jfDetailFavorite => 'Favorite';
+
+  @override
+  String get jfDetailFavorited => 'Favorited';
+
+  @override
+  String jfDetailVersionCount(int count) {
+    return '$count Versions';
+  }
+
+  @override
+  String jfDetailParts(int count) {
+    return 'Video Parts ($count)';
+  }
+
+  @override
+  String jfDetailPartLabel(int number) {
+    return 'Part $number';
+  }
+
+  @override
+  String get jfDetailSeasons => 'Seasons';
+
+  @override
+  String get jfDetailSpecials => 'Specials';
+
+  @override
+  String jfDetailSeasonNumber(int number) {
+    return 'Season $number';
+  }
+
+  @override
+  String get jfDetailEpisodes => 'Episodes';
+
+  @override
+  String get jfDetailSpecialFeatures => 'Extras & Special Features';
+
+  @override
+  String get jfDetailCollectionItems => 'Collection Items';
+
+  @override
+  String get jfDetailCast => 'Cast & Crew';
+
+  @override
+  String get jfDetailSimilar => 'More Like This';
+
+  @override
+  String get jfDetailOverview => 'Overview';
+
+  @override
+  String jfMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get jfPlayerPhase1Badge => 'Phase 1 · Server Transcode';
+
+  @override
+  String get jfPlayerAudio => 'Audio';
+
+  @override
+  String get jfPlayerSubtitles => 'Subtitles';
+
+  @override
+  String get jfPlayerSubtitleOff => 'Off';
+
+  @override
+  String get jfPlayerSubExternal => 'External';
+
+  @override
+  String get jfPlayerSubBurnIn => 'Burn-in';
+
+  @override
+  String get jfPlayerQuality => 'Quality';
+
+  @override
+  String get jfPlayerQualityOriginalLimit => 'Up to 40 Mbps';
+
+  @override
+  String get jfPlayerQuality20M => '20 Mbps';
+
+  @override
+  String get jfPlayerQuality8M => '8 Mbps';
+
+  @override
+  String get jfPlayerQuality4M => '4 Mbps';
+
+  @override
+  String get jfPlayerSpeed => 'Speed';
+
+  @override
+  String get jfPlayerChapters => 'Chapters';
+
+  @override
+  String get jfPlayerParts => 'Parts';
+
+  @override
+  String get jfPlayerEpisodes => 'Episodes';
+
+  @override
+  String get jfPlayerVersion => 'Version';
+
+  @override
+  String get jfPlayerNextUpTitle => 'Next Up';
+
+  @override
+  String get jfPlayerNextPartTitle => 'Next Part';
+
+  @override
+  String jfPlayerPlayNow(int seconds) {
+    return 'Play Now (${seconds}s)';
+  }
+
+  @override
+  String get jfPlayerFullscreen => 'Fullscreen';
+
+  @override
+  String get jfPlayerExitFullscreen => 'Exit Fullscreen';
+
+  @override
+  String get jfPlayerMute => 'Mute';
+
+  @override
+  String get jfPlayerUnmute => 'Unmute';
+
+  @override
+  String get jfPlayerRetry => 'Retry';
+
+  @override
+  String get jfPlayerNoChapters => 'No chapters';
+
+  @override
+  String get jfSettingsServerCard => 'Connection';
+
+  @override
+  String get jfSettingsPlaybackCard => 'Playback & Transcoding';
+
+  @override
+  String get jfSettingsMaxBitrate => 'Default Streaming Bitrate';
+
+  @override
+  String get jfSettingsAutoNextEpisode => 'Auto-play Next Episode';
+
+  @override
+  String get jfSettingsAutoNextEpisodeHint =>
+      'Show a countdown overlay near the end of an episode.';
+
+  @override
+  String get jfSettingsAutoNextPart => 'Auto-play Next Video Part';
+
+  @override
+  String get jfSettingsAutoNextPartHint =>
+      'Seamlessly advance through stacked parts (-cd1 / -part1).';
+
+  @override
+  String get jfSettingsDecodingCard => 'Decoding Engine';
+
+  @override
+  String get jfSettingsPhase1Mode => 'Server-side Transcoding (HLS)';
+
+  @override
+  String get jfSettingsPhase1ModeSub =>
+      'Active · Uses Jellyfin server FFmpeg for universal codec and burn-in support.';
+
+  @override
+  String get jfSettingsPhase2Mode =>
+      'Local Hardware Acceleration (Direct Play)';
+
+  @override
+  String get jfSettingsPhase2ModeSub =>
+      'Phase 2 · libmpv D3D11VA / VideoToolbox / VAAPI direct streaming with automatic fallback.';
+
+  @override
+  String get jfSettingsDecodingFootnote =>
+      'Phase 1 relies on server-side transcoding for reliable playback across any Jellyfin client setup. Local hardware-accelerated Direct Play arrives in Phase 2.';
+
+  @override
+  String get jfBadgeActive => 'Active';
+
+  @override
+  String jfSubtitleCount(int count) {
+    return '$count SUB';
+  }
 }

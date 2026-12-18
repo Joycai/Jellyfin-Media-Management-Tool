@@ -23,6 +23,8 @@ import 'l10n/app_localizations.dart';
 import 'services/file_browser_service.dart';
 import 'services/font_service.dart';
 import 'services/history_service.dart';
+import 'services/jellyfin/jellyfin_auth_service.dart';
+import 'services/jellyfin/jellyfin_library_service.dart';
 import 'services/organize/organize_workspace.dart';
 import 'services/scrape/recipe_store.dart';
 import 'services/scrape/scrape_service.dart';
@@ -72,6 +74,13 @@ void main() async {
 
   final settingsService = SettingsService();
   await settingsService.init();
+
+  final jellyfinAuthService = JellyfinAuthService();
+  await jellyfinAuthService.init();
+  unawaited(jellyfinAuthService.validateActiveSession());
+  final jellyfinLibraryService = JellyfinLibraryService(
+    auth: jellyfinAuthService,
+  );
 
   // What the providers learned about each route (refused fields, JSON mode,
   // how reasoning was turned off) is read before the first request, so no
@@ -143,6 +152,8 @@ void main() async {
       providers: [
         ChangeNotifierProvider.value(value: settingsService),
         ChangeNotifierProvider.value(value: fontService),
+        ChangeNotifierProvider.value(value: jellyfinAuthService),
+        ChangeNotifierProvider.value(value: jellyfinLibraryService),
         ChangeNotifierProvider.value(value: aiProfilesService),
         ChangeNotifierProvider.value(value: aiService),
         ChangeNotifierProvider.value(value: historyService),
