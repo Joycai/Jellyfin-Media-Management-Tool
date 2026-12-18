@@ -3121,6 +3121,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get jfPlayerDirectPlayBadge => '原画直出 · 本地解码';
 
   @override
+  String get jfPlayerDirectPlaySwBadge => '原画直出 · 软件解码';
+
+  @override
   String jfPlayerDirectPlayHwBadge(String hwdec) {
     return '原画直出 · $hwdec';
   }
@@ -3151,6 +3154,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get jfPlayerQuality => '画质码率';
+
+  @override
+  String get jfPlayerQualityAuto => '自动（硬解 → 软解 → 服务端）';
+
+  @override
+  String get jfPlayerQualityAutoTag => '自动';
 
   @override
   String get jfPlayerQualityDirectPlay => '原画直出 (Direct Play)';
@@ -3241,6 +3250,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get jfSettingsDecodingCard => '解码引擎';
+
+  @override
+  String get jfSettingsAutoMode => '自动（推荐）';
+
+  @override
+  String get jfSettingsAutoModeSub => '按优先级启用原画直出硬解 → 本地软件解码 → 服务端 HLS 转码。';
 
   @override
   String get jfSettingsPhase1Mode => '服务端转码解码（HLS）';

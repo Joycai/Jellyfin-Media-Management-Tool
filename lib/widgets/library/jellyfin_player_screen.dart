@@ -336,11 +336,19 @@ class _JellyfinPlayerScreenState extends State<JellyfinPlayerScreen> {
         glassMenuHeader(context, l10n.jfPlayerQuality),
         glassMenuItem(
           context,
+          value: -1,
+          icon: Icons.auto_awesome_rounded,
+          label: l10n.jfPlayerQualityAuto,
+          trailing: l10n.jfPlayerQualityAutoTag,
+          selected: _controller.decodeMode == JellyfinDecodeMode.auto,
+        ),
+        glassMenuItem(
+          context,
           value: 0,
           icon: Icons.bolt_rounded,
           label: l10n.jfPlayerQualityDirectPlay,
           trailing: l10n.jfPlayerQualityDirectTag,
-          selected: _controller.isDirectPlaying,
+          selected: _controller.decodeMode == JellyfinDecodeMode.localHardware,
         ),
         glassMenuDivider(context),
         for (final (bps, label) in options)
@@ -351,13 +359,15 @@ class _JellyfinPlayerScreenState extends State<JellyfinPlayerScreen> {
             label: label,
             trailing: l10n.jfPlayerQualityTranscodeTag,
             selected:
-                !_controller.isDirectPlaying &&
+                _controller.decodeMode == JellyfinDecodeMode.serverTranscode &&
                 _controller.maxStreamingBitrate == bps,
           ),
       ],
     );
     if (!mounted || picked == null) return;
-    if (picked == 0) {
+    if (picked == -1) {
+      await _controller.selectAuto();
+    } else if (picked == 0) {
       await _controller.selectDirectPlay();
     } else {
       await _controller.selectBitrate(picked);
@@ -658,6 +668,8 @@ class _JellyfinPlayerScreenState extends State<JellyfinPlayerScreen> {
                                           isDirectPlaying:
                                               _controller.isDirectPlaying,
                                           activeHwdec: _controller.activeHwdec,
+                                          didFallbackToSoftware:
+                                              _controller.didFallbackToSoftware,
                                           didFallbackToTranscode: _controller
                                               .didFallbackToTranscode,
                                           onBack: _exitPlayer,
@@ -739,6 +751,7 @@ class _PlayerTopBar extends StatelessWidget {
   final int partCount;
   final bool isDirectPlaying;
   final String? activeHwdec;
+  final bool didFallbackToSoftware;
   final bool didFallbackToTranscode;
   final VoidCallback onBack;
   final WindowStateNotifier window;
@@ -749,6 +762,7 @@ class _PlayerTopBar extends StatelessWidget {
     required this.partCount,
     required this.isDirectPlaying,
     required this.activeHwdec,
+    required this.didFallbackToSoftware,
     required this.didFallbackToTranscode,
     required this.onBack,
     required this.window,
@@ -768,10 +782,15 @@ class _PlayerTopBar extends StatelessWidget {
     final String badgeLabel;
     final Color badgeColor;
     if (isDirectPlaying) {
-      badgeColor = t.success;
-      badgeLabel = activeHwdec != null
-          ? l10n.jfPlayerDirectPlayHwBadge(activeHwdec!.toUpperCase())
-          : l10n.jfPlayerDirectPlayBadge;
+      if (didFallbackToSoftware) {
+        badgeColor = t.warning;
+        badgeLabel = l10n.jfPlayerDirectPlaySwBadge;
+      } else {
+        badgeColor = t.success;
+        badgeLabel = activeHwdec != null
+            ? l10n.jfPlayerDirectPlayHwBadge(activeHwdec!.toUpperCase())
+            : l10n.jfPlayerDirectPlayBadge;
+      }
     } else if (didFallbackToTranscode) {
       badgeColor = t.warning;
       badgeLabel = l10n.jfPlayerTranscodeFallbackBadge;

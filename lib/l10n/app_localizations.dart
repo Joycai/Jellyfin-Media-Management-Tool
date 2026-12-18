@@ -5664,6 +5664,12 @@ abstract class AppLocalizations {
   /// **'Direct Play · Local'**
   String get jfPlayerDirectPlayBadge;
 
+  /// No description provided for @jfPlayerDirectPlaySwBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Play · Software'**
+  String get jfPlayerDirectPlaySwBadge;
+
   /// No description provided for @jfPlayerDirectPlayHwBadge.
   ///
   /// In en, this message translates to:
@@ -5723,6 +5729,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Quality'**
   String get jfPlayerQuality;
+
+  /// No description provided for @jfPlayerQualityAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (HW → SW → Server)'**
+  String get jfPlayerQualityAuto;
+
+  /// No description provided for @jfPlayerQualityAutoTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get jfPlayerQualityAutoTag;
 
   /// No description provided for @jfPlayerQualityDirectPlay.
   ///
@@ -5897,6 +5915,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Decoding Engine'**
   String get jfSettingsDecodingCard;
+
+  /// No description provided for @jfSettingsAutoMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (Recommended)'**
+  String get jfSettingsAutoMode;
+
+  /// No description provided for @jfSettingsAutoModeSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Prioritizes Direct Play hardware decoding, then local software decoding, and falls back to server HLS transcoding.'**
+  String get jfSettingsAutoModeSub;
 
   /// No description provided for @jfSettingsPhase1Mode.
   ///

@@ -102,4 +102,34 @@ void main() {
     expect(item.mediaSources.single.primaryVideo?.resolutionLabel, '4K');
     expect(item.mediaSources.single.primaryAudio?.codec, 'truehd');
   });
+
+  test(
+    'JellyfinDecodeMode wire parsing and JellyfinPlaybackPrefs round-trip',
+    () {
+      expect(JellyfinDecodeMode.fromWire('auto'), JellyfinDecodeMode.auto);
+      expect(
+        JellyfinDecodeMode.fromWire('localHardware'),
+        JellyfinDecodeMode.localHardware,
+      );
+      expect(
+        JellyfinDecodeMode.fromWire('serverTranscode'),
+        JellyfinDecodeMode.serverTranscode,
+      );
+      expect(JellyfinDecodeMode.fromWire('unknown'), JellyfinDecodeMode.auto);
+      expect(JellyfinDecodeMode.fromWire(null), JellyfinDecodeMode.auto);
+
+      const defaults = JellyfinPlaybackPrefs();
+      expect(defaults.decodeMode, JellyfinDecodeMode.auto);
+
+      final encoded = defaults
+          .copyWith(
+            decodeMode: JellyfinDecodeMode.serverTranscode,
+            maxStreamingBitrate: 8000000,
+          )
+          .toJson();
+      final restored = JellyfinPlaybackPrefs.fromJson(encoded);
+      expect(restored.decodeMode, JellyfinDecodeMode.serverTranscode);
+      expect(restored.maxStreamingBitrate, 8000000);
+    },
+  );
 }

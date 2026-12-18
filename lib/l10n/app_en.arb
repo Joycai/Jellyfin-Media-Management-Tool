@@ -1251,6 +1251,7 @@
     }
   },
   "jfPlayerDirectPlayBadge": "Direct Play · Local",
+  "jfPlayerDirectPlaySwBadge": "Direct Play · Software",
   "jfPlayerDirectPlayHwBadge": "Direct Play · {hwdec}",
   "@jfPlayerDirectPlayHwBadge": {
     "placeholders": {
@@ -1268,6 +1269,8 @@
   "jfPlayerSubEmbedded": "Embedded",
   "jfPlayerSubBurnIn": "Burn-in",
   "jfPlayerQuality": "Quality",
+  "jfPlayerQualityAuto": "Auto (HW → SW → Server)",
+  "jfPlayerQualityAutoTag": "Auto",
   "jfPlayerQualityDirectPlay": "Direct Play (Original)",
   "jfPlayerQualityDirectTag": "Direct",
   "jfPlayerQualityTranscodeTag": "Transcode",
@@ -1304,6 +1307,8 @@
   "jfSettingsAutoNextPart": "Auto-play Next Video Part",
   "jfSettingsAutoNextPartHint": "Seamlessly advance through stacked parts (-cd1 / -part1).",
   "jfSettingsDecodingCard": "Decoding Engine",
+  "jfSettingsAutoMode": "Auto (Recommended)",
+  "jfSettingsAutoModeSub": "Prioritizes Direct Play hardware decoding, then local software decoding, and falls back to server HLS transcoding.",
   "jfSettingsPhase1Mode": "Server-side Transcoding (HLS)",
   "jfSettingsPhase1ModeSub": "Uses Jellyfin server FFmpeg HLS transcoding for universal codec and burn-in support.",
   "jfSettingsPhase2Mode": "Local Hardware Acceleration (Direct Play)",

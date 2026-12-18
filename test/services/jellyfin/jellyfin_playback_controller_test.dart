@@ -26,6 +26,7 @@ class _FakePlayerBackend implements JellyfinPlayerBackend {
   final List<String> externalSubs = [];
   final List<int> embeddedAudioTracks = [];
   final List<int> embeddedSubTracks = [];
+  final List<bool> hwdecCalls = [];
   int clearSubCalls = 0;
   int stopCalls = 0;
   bool disposed = false;
@@ -96,6 +97,11 @@ class _FakePlayerBackend implements JellyfinPlayerBackend {
   @override
   Future<void> clearSubtitle() async {
     clearSubCalls++;
+  }
+
+  @override
+  Future<void> setHardwareDecoding(bool enabled) async {
+    hwdecCalls.add(enabled);
   }
 
   @override
@@ -682,7 +688,7 @@ void main() {
         LocalHardwarePlaybackStrategy.directPlayBitrateCeiling,
       ),
     );
-    expect(controller.decodeMode, JellyfinDecodeMode.localHardware);
+    expect(controller.decodeMode, JellyfinDecodeMode.auto);
     expect(controller.isDirectPlaying, isTrue);
     expect(startPlayMethods.single, 'DirectPlay');
     expect(controller.hasActiveHttpsProxy, isTrue);
@@ -833,7 +839,8 @@ void main() {
     expect(backendA.openedUrls.single, contains('/Videos/m1/master.m3u8'));
     controllerA.dispose();
 
-    // Case B: Direct Play starts, then engine emits error -> automatic HLS fallback.
+    // Case B: Under Auto, Direct Play HW error falls back to Direct Play SW,
+    // and a subsequent SW error falls back to HLS transcode.
     playbackInfoBodies.clear();
     allowDirectPlayFromServer = true;
     final backendB = _FakePlayerBackend();
@@ -843,34 +850,62 @@ void main() {
       backend: backendB,
     );
     await controllerB.start();
+    expect(controllerB.decodeMode, JellyfinDecodeMode.auto);
     expect(controllerB.isDirectPlaying, isTrue);
+    expect(controllerB.didFallbackToSoftware, isFalse);
+    expect(backendB.hwdecCalls, [true]);
     expect(playbackInfoBodies, hasLength(1));
 
-    final fallbackReady = Completer<void>();
-    void onFallbackChange() {
-      if (!controllerB.isDirectPlaying &&
-          controllerB.didFallbackToTranscode &&
+    final swFallbackReady = Completer<void>();
+    void onSwFallbackChange() {
+      if (controllerB.isDirectPlaying &&
+          controllerB.didFallbackToSoftware &&
           backendB.openedUrls.length >= 2 &&
-          !fallbackReady.isCompleted) {
-        fallbackReady.complete();
+          !swFallbackReady.isCompleted) {
+        swFallbackReady.complete();
       }
     }
 
-    controllerB.addListener(onFallbackChange);
-    backendB.emitError('Failed to open decoder');
-    await fallbackReady.future.timeout(const Duration(seconds: 2));
-    controllerB.removeListener(onFallbackChange);
+    controllerB.addListener(onSwFallbackChange);
+    backendB.emitError('Hardware decoder failed');
+    await swFallbackReady.future.timeout(const Duration(seconds: 2));
+    controllerB.removeListener(onSwFallbackChange);
+    expect(controllerB.isDirectPlaying, isTrue);
+    expect(controllerB.didFallbackToSoftware, isTrue);
+    expect(controllerB.didFallbackToTranscode, isFalse);
+    expect(controllerB.engineError, isNull);
+    expect(backendB.hwdecCalls, [true, false]);
     expect(playbackInfoBodies, hasLength(2));
-    expect(playbackInfoBodies[1]['EnableDirectPlay'], isFalse);
+    expect(playbackInfoBodies[1]['EnableDirectPlay'], isTrue);
+    expect(auth.playbackPrefs.decodeMode, JellyfinDecodeMode.auto);
+
+    final hlsFallbackReady = Completer<void>();
+    void onHlsFallbackChange() {
+      if (!controllerB.isDirectPlaying &&
+          controllerB.didFallbackToTranscode &&
+          backendB.openedUrls.length >= 3 &&
+          !hlsFallbackReady.isCompleted) {
+        hlsFallbackReady.complete();
+      }
+    }
+
+    controllerB.addListener(onHlsFallbackChange);
+    backendB.emitError('Software decoder failed');
+    await hlsFallbackReady.future.timeout(const Duration(seconds: 2));
+    controllerB.removeListener(onHlsFallbackChange);
+    expect(playbackInfoBodies, hasLength(3));
+    expect(playbackInfoBodies[2]['EnableDirectPlay'], isFalse);
     expect(controllerB.isDirectPlaying, isFalse);
     expect(controllerB.didFallbackToTranscode, isTrue);
     expect(controllerB.engineError, isNull);
+    expect(backendB.hwdecCalls, [true, false, true]);
     expect(backendB.openedUrls.last, contains('/Videos/m1/master.m3u8'));
+    expect(auth.playbackPrefs.decodeMode, JellyfinDecodeMode.auto);
 
-    // A second error during transcode surfaces normally without infinite loop.
+    // Another error during transcode surfaces normally without infinite loop.
     backendB.emitError('Fatal transcode error');
     await Future<void>.delayed(Duration.zero);
-    expect(playbackInfoBodies, hasLength(2));
+    expect(playbackInfoBodies, hasLength(3));
     expect(controllerB.engineError, 'Fatal transcode error');
     controllerB.dispose();
   });
@@ -1205,5 +1240,108 @@ void main() {
     expect(retryRequests.last['itemId'], 'p2');
     expect(retryRequests.last['MediaSourceId'], 'src-p2');
     expect(retryRequests.last['StartTimeTicks'], isNull);
+  });
+
+  test('persists selected quality mode and bitrate across new auth and player sessions', () async {
+    final mock = MockClient((req) async {
+      final path = req.url.path;
+      if (path == '/System/Info/Public') {
+        return http.Response(
+          jsonEncode({'Id': 's1', 'ServerName': 'NAS', 'Version': '10.10.3'}),
+          200,
+        );
+      }
+      if (path == '/QuickConnect/Enabled') return http.Response('false', 200);
+      if (path == '/Users/AuthenticateByName') {
+        return http.Response(
+          jsonEncode({
+            'AccessToken': 'tok',
+            'ServerId': 's1',
+            'User': {'Id': 'u1', 'Name': 'reine'},
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/PlaybackInfo')) {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'PlaySessionId': 'ps-persist',
+            'MediaSources': [
+              {
+                'Id': 'src-m1',
+                'Name': 'Main',
+                'Container': 'mkv',
+                'RunTimeTicks': 600 * jellyfinTicksPerSecond,
+                'SupportsDirectPlay': body['EnableDirectPlay'] == true,
+                'SupportsTranscoding': true,
+                'TranscodingUrl':
+                    '/Videos/m1/master.m3u8?PlaySessionId=ps-persist',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('', 204);
+    });
+
+    final auth1 = JellyfinAuthService(
+      httpClient: mock,
+      fileSystem: fs,
+      storageDirProvider: () async => tempDir,
+    );
+    await auth1.init();
+    final probe = await auth1.probeServer('http://localhost:8096');
+    await auth1.loginWithPassword(
+      probe: probe,
+      username: 'reine',
+      password: 'pw',
+    );
+
+    const item = JellyfinItem(id: 'm1', name: 'Persist', type: 'Movie');
+    final ctrl1 = JellyfinPlaybackController(
+      auth: auth1,
+      initialItem: item,
+      backend: _FakePlayerBackend(),
+    );
+    await ctrl1.start();
+    await ctrl1.selectBitrate(20000000);
+    await Future<void>.delayed(Duration.zero);
+    expect(auth1.playbackPrefs.decodeMode, JellyfinDecodeMode.serverTranscode);
+    expect(auth1.playbackPrefs.maxStreamingBitrate, 20000000);
+    ctrl1.dispose();
+    auth1.dispose();
+
+    // Reload from disk and verify new controller inherits 20 Mbps Server Transcode.
+    final auth2 = JellyfinAuthService(
+      httpClient: mock,
+      fileSystem: fs,
+      storageDirProvider: () async => tempDir,
+    );
+    await auth2.init();
+    expect(auth2.playbackPrefs.decodeMode, JellyfinDecodeMode.serverTranscode);
+    expect(auth2.playbackPrefs.maxStreamingBitrate, 20000000);
+
+    final ctrl2 = JellyfinPlaybackController(
+      auth: auth2,
+      initialItem: item,
+      backend: _FakePlayerBackend(),
+    );
+    await ctrl2.start();
+    expect(ctrl2.decodeMode, JellyfinDecodeMode.serverTranscode);
+    expect(ctrl2.maxStreamingBitrate, 20000000);
+    expect(ctrl2.isDirectPlaying, isFalse);
+
+    await ctrl2.selectDirectPlay();
+    await Future<void>.delayed(Duration.zero);
+    expect(auth2.playbackPrefs.decodeMode, JellyfinDecodeMode.localHardware);
+
+    await ctrl2.selectAuto();
+    await Future<void>.delayed(Duration.zero);
+    expect(auth2.playbackPrefs.decodeMode, JellyfinDecodeMode.auto);
+
+    ctrl2.dispose();
+    auth2.dispose();
   });
 }
