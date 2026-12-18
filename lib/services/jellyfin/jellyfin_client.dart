@@ -61,7 +61,12 @@ String normalizeJellyfinBaseUrl(String raw) {
     throw const JellyfinApiException(JellyfinErrorKind.invalidUrl);
   }
   final path = uri.path.replaceAll(RegExp(r'/+$'), '');
-  return uri.replace(path: path, query: null, fragment: null).toString();
+  return Uri(
+    scheme: uri.scheme,
+    host: uri.host,
+    port: uri.hasPort ? uri.port : null,
+    path: path,
+  ).toString();
 }
 
 /// Pure HTTP client for an already-running Jellyfin server.
@@ -77,6 +82,7 @@ class JellyfinClient {
       'MediaStreams,OriginalTitle,Path,ParentId';
 
   final http.Client _http;
+  final bool _ownsHttpClient;
   final String Function() _deviceIdProvider;
   final String? _deviceName;
 
@@ -84,7 +90,14 @@ class JellyfinClient {
     http.Client? httpClient,
     required this._deviceIdProvider,
     this._deviceName,
-  }) : _http = httpClient ?? http.Client();
+  }) : _http = httpClient ?? http.Client(),
+       _ownsHttpClient = httpClient == null;
+
+  void close() {
+    if (_ownsHttpClient) {
+      _http.close();
+    }
+  }
 
   String get _resolvedDeviceName =>
       _deviceName ?? defaultTargetPlatform.name.toUpperCase();
@@ -135,8 +148,12 @@ class JellyfinClient {
         timeout: probeTimeout,
       );
       if (res.statusCode == 200) {
-        final decoded = jsonDecode(res.body);
-        return decoded == true;
+        try {
+          final decoded = jsonDecode(res.body);
+          return decoded == true;
+        } on FormatException {
+          return false;
+        }
       }
       return false;
     } on JellyfinApiException {

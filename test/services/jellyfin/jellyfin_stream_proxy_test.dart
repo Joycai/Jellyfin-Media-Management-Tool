@@ -117,4 +117,74 @@ void main() {
     await proxy.close();
     expect(proxy.isRunning, isFalse);
   });
+
+  test('blocks cross-origin redirects, preserves percent-encoding in wrapUrl, and rewrites IPv6 origins', () async {
+    String? leakedTokenOnEvil;
+    final evilServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => evilServer.close(force: true));
+    evilServer.listen((req) async {
+      leakedTokenOnEvil = req.headers.value('X-Emby-Token');
+      req.response.statusCode = HttpStatus.ok;
+      await req.response.close();
+    });
+
+    final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => upstream.close(force: true));
+    upstream.listen((req) async {
+      if (req.uri.path == '/redirect-evil') {
+        req.response.statusCode = HttpStatus.found;
+        req.response.headers.set(
+          HttpHeaders.locationHeader,
+          'http://127.0.0.1:${evilServer.port}/steal',
+        );
+        await req.response.close();
+        return;
+      }
+      if (req.uri.path == '/redirect-same') {
+        req.response.statusCode = HttpStatus.found;
+        req.response.headers.set(HttpHeaders.locationHeader, '/target');
+        await req.response.close();
+        return;
+      }
+      req.response.write('ok');
+      await req.response.close();
+    });
+
+    final baseUrl = 'http://127.0.0.1:${upstream.port}';
+    final proxy = JellyfinStreamProxy(
+      baseUrl: baseUrl,
+      accessToken: 'top-secret',
+      useBackgroundIsolate: false,
+    );
+    await Future.wait([proxy.start(), proxy.start()]);
+    addTearDown(proxy.close);
+
+    final evilRes = await http.get(
+      Uri.parse(proxy.wrapUrl('$baseUrl/redirect-evil')),
+    );
+    expect(evilRes.statusCode, HttpStatus.badGateway);
+    expect(leakedTokenOnEvil, isNull);
+
+    final sameRes = await http.get(
+      Uri.parse(proxy.wrapUrl('$baseUrl/redirect-same')),
+    );
+    expect(sameRes.statusCode, HttpStatus.ok);
+    expect(sameRes.body, 'ok');
+
+    final wrappedEncoded = proxy.wrapUrl(
+      '$baseUrl/Videos/My%20Movie%20File.mkv?Static=true',
+    );
+    expect(wrappedEncoded, contains('/Videos/My%20Movie%20File.mkv'));
+
+    final ipv6Rewritten = JellyfinStreamProxy.rewritePlaylistUrls(
+      'https://[::1]:8920/Videos/1/seg.ts\n/Videos/1/sub.m3u8',
+      upstreamOriginPrefix: 'https://[::1]:8920',
+      proxyPrefix: 'http://127.0.0.1:9999/n1',
+      nonce: 'n1',
+    );
+    expect(
+      ipv6Rewritten,
+      'http://127.0.0.1:9999/n1/Videos/1/seg.ts\n/n1/Videos/1/sub.m3u8',
+    );
+  });
 }

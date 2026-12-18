@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:file/file.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:jellyfin_media_management_tool/l10n/app_localizations.dart';
 import 'package:jellyfin_media_management_tool/services/jellyfin/jellyfin_auth_service.dart';
 import 'package:jellyfin_media_management_tool/services/jellyfin/jellyfin_models.dart';
@@ -172,21 +176,97 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1280, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
+    final stopDelay = Completer<void>();
+    var stopCalls = 0;
+
+    final mock = MockClient((req) async {
+      final path = req.url.path;
+      if (path == '/System/Info/Public') {
+        return http.Response(
+          jsonEncode({'Id': 's1', 'ServerName': 'NAS', 'Version': '10.10.3'}),
+          200,
+        );
+      }
+      if (path == '/QuickConnect/Enabled') return http.Response('false', 200);
+      if (path == '/Users/AuthenticateByName') {
+        return http.Response(
+          jsonEncode({
+            'AccessToken': 'tok',
+            'ServerId': 's1',
+            'User': {'Id': 'u1', 'Name': 'reine'},
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/PlaybackInfo')) {
+        return http.Response(
+          jsonEncode({
+            'PlaySessionId': 'ps-dp',
+            'MediaSources': [
+              {
+                'Id': 'src-1',
+                'Name': '4K Source',
+                'Container': 'mkv',
+                'SupportsDirectPlay': true,
+                'SupportsTranscoding': true,
+                'MediaStreams': [
+                  {'Index': 0, 'Type': 'Video', 'Codec': 'hevc'},
+                  {'Index': 1, 'Type': 'Audio', 'Codec': 'aac'},
+                ],
+              },
+              {
+                'Id': 'src-2',
+                'Name': '1080p Source',
+                'Container': 'mkv',
+                'SupportsDirectPlay': true,
+                'SupportsTranscoding': true,
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      if (path == '/Sessions/Playing/Stopped') {
+        stopCalls++;
+        await stopDelay.future;
+        return http.Response('', 204);
+      }
+      return http.Response('', 204);
+    });
+
     final auth = JellyfinAuthService(
+      httpClient: mock,
       fileSystem: fs,
       storageDirProvider: () async => fs.directory('/work'),
     );
+    addTearDown(auth.dispose);
     await auth.init();
+    final probe = await auth.probeServer('http://localhost:8096');
+    await auth.loginWithPassword(probe: probe, username: 'u', password: 'p');
 
-    const item = JellyfinItem(id: 'm1', name: '4K Test', type: 'Movie');
+    const item = JellyfinItem(
+      id: 'm1',
+      name: '4K Test',
+      type: 'Movie',
+      partCount: 2,
+      chapters: [JellyfinChapter(startPositionTicks: 0, name: 'Ch 1')],
+      mediaSources: [
+        JellyfinMediaSource(id: 'src-1', name: '4K'),
+        JellyfinMediaSource(id: 'src-2', name: '1080p'),
+      ],
+    );
     final backend = _WidgetFakeBackend();
     final controller = JellyfinPlaybackController(
       auth: auth,
       initialItem: item,
+      partQueue: const [item, item],
+      episodeQueue: const [item, item],
       backend: backend,
     );
     addTearDown(controller.dispose);
+    await controller.start();
 
+    var popCount = 0;
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: const [
@@ -197,13 +277,54 @@ void main() {
         ],
         supportedLocales: const [Locale('en')],
         theme: AppTheme.dark(),
-        home: JellyfinPlayerScreen(initialItem: item, controller: controller),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Column(
+              children: [
+                TextButton(
+                  onPressed: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => JellyfinPlayerScreen(
+                          initialItem: item,
+                          controller: controller,
+                        ),
+                      ),
+                    );
+                    popCount++;
+                  },
+                  child: const Text('OpenPlayer'),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
-    await tester.pump();
 
+    await tester.tap(find.text('OpenPlayer'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Direct Play · Local'), findsOneWidget);
     backend.emitHwdec('d3d11va');
     await tester.pump();
+    await tester.pump();
     expect(controller.activeHwdec, 'd3d11va');
+    expect(find.text('Direct Play · D3D11VA'), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNothing);
+
+    // Narrow 1024px viewport with all HUD buttons visible must not overflow.
+    await tester.binding.setSurfaceSize(const Size(1024, 700));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    // Pressing Escape twice while stopAndCleanup is in flight only pops once.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(stopCalls, 1);
+    stopDelay.complete();
+    await tester.pumpAndSettle();
+    expect(popCount, 1);
   });
 }

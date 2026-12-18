@@ -11,6 +11,7 @@ name=${full%%+*}
 about=$(sed -nE "s/.*_appVersion = '([^']+)'.*/\1/p" lib/widgets/settings/settings_screen.dart)
 inno=$(sed -nE 's/^[[:space:]]*#define MyAppVersion "([^"]+)".*/\1/p' scripts/inno_setup.iss)
 msix=$(sed -nE 's/^[[:space:]]*msix_version:[[:space:]]*([^[:space:]]+).*/\1/p' pubspec.yaml)
+jf=$(sed -nE "s/.*clientVersion = '([^']+)'.*/\1/p" lib/services/jellyfin/jellyfin_client.dart)
 # shellcheck disable=SC2016  # the backticks are literal Markdown, not a command
 doc=$(sed -nE 's/.*Current app version: `([^`]+)`.*/\1/p' AGENTS.md)
 
@@ -27,6 +28,7 @@ check "pubspec.yaml version" "$full" "${full:-<missing>}"
 check "settings_screen.dart _appVersion" "$about" "$full"
 check "inno_setup.iss MyAppVersion" "$inno" "$name"
 check "pubspec.yaml msix_version" "$msix" "$name.0"
+check "jellyfin_client.dart clientVersion" "$jf" "$name"
 check "AGENTS.md doc line" "$doc" "$full"
 
 if [ "$status" -ne 0 ]; then

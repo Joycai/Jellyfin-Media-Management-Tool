@@ -259,7 +259,7 @@ class _HeroShowcaseBanner extends StatelessWidget {
                             Text(
                               meta,
                               style: AppTypeScale.caption.copyWith(
-                                color: Colors.white70,
+                                color: AppPalette.onTerminalMuted,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -270,7 +270,7 @@ class _HeroShowcaseBanner extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: AppTypeScale.heading.copyWith(
-                              color: Colors.white,
+                              color: AppPalette.onTerminal,
                             ),
                           ),
                           if (item.overview != null &&
@@ -281,7 +281,7 @@ class _HeroShowcaseBanner extends StatelessWidget {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: AppTypeScale.body.copyWith(
-                                color: Colors.white70,
+                                color: AppPalette.onTerminalMuted,
                               ),
                             ),
                           ],
@@ -329,7 +329,7 @@ class _HeroShowcaseBanner extends StatelessWidget {
                                 decoration: BoxDecoration(
                                   color: i == activeIndex
                                       ? t.accent
-                                      : Colors.white38,
+                                      : AppPalette.onTerminalFaint,
                                   borderRadius: BorderRadius.circular(
                                     AppRadii.chip,
                                   ),

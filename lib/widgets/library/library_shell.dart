@@ -200,10 +200,10 @@ class _WelcomeState extends StatelessWidget {
                     boxShadow: t.reduceEffects ? null : t.accentShadow,
                   ),
                   alignment: Alignment.center,
-                  child: const Icon(
+                  child: Icon(
                     Icons.video_library_rounded,
                     size: 26,
-                    color: Colors.white,
+                    color: t.badgeText,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),

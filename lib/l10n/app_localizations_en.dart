@@ -3239,9 +3239,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get jfDetailSimilar => 'More Like This';
 
   @override
-  String get jfDetailOverview => 'Overview';
-
-  @override
   String jfMinutes(int minutes) {
     return '$minutes min';
   }

@@ -53,6 +53,9 @@ class JellyfinStreamProxy {
   HttpServer? _server;
   Isolate? _isolate;
   SendPort? _controlSendPort;
+  ReceivePort? _isolateExitPort;
+  StreamSubscription<dynamic>? _isolateExitSub;
+  Future<void>? _startFuture;
   int? _boundPort;
   bool _closed = false;
 
@@ -100,7 +103,7 @@ class JellyfinStreamProxy {
     return strippedUrls
         .replaceAllMapped(
           RegExp(
-            r'(api_?key|token|x-emby-token)\s*[:=]\s*[^\s&",;]+',
+            r'(api_?key|access_?token|token|x-emby-token)\s*"?\s*[:=]\s*"?[^\s&",;]+"?',
             caseSensitive: false,
           ),
           (m) => '${m.group(1)}=[REDACTED]',
@@ -115,65 +118,141 @@ class JellyfinStreamProxy {
   @visibleForTesting
   bool get runsInBackgroundIsolate => _isolate != null;
 
+  static String _formatOriginHost(String host) =>
+      host.contains(':') ? '[$host]' : host;
+
+  bool _matchesUpstreamOrigin(Uri uri) =>
+      uri.scheme.toLowerCase() == _upstreamOrigin.scheme &&
+      uri.host.toLowerCase() == _upstreamOrigin.host.toLowerCase() &&
+      uri.port == _upstreamOrigin.port;
+
   String get _upstreamPrefix {
+    final host = _formatOriginHost(_upstreamOrigin.host);
     final isDefaultPort =
         (_upstreamOrigin.scheme == 'https' && _upstreamOrigin.port == 443) ||
         (_upstreamOrigin.scheme == 'http' && _upstreamOrigin.port == 80);
     return isDefaultPort
-        ? '${_upstreamOrigin.scheme}://${_upstreamOrigin.host}'
-        : '${_upstreamOrigin.scheme}://${_upstreamOrigin.host}:${_upstreamOrigin.port}';
+        ? '${_upstreamOrigin.scheme}://$host'
+        : '${_upstreamOrigin.scheme}://$host:${_upstreamOrigin.port}';
   }
 
   String? get _explicitPortOriginPrefix {
+    final host = _formatOriginHost(_upstreamOrigin.host);
     final isDefaultPort =
         (_upstreamOrigin.scheme == 'https' && _upstreamOrigin.port == 443) ||
         (_upstreamOrigin.scheme == 'http' && _upstreamOrigin.port == 80);
     return isDefaultPort
-        ? '${_upstreamOrigin.scheme}://${_upstreamOrigin.host}:${_upstreamOrigin.port}'
+        ? '${_upstreamOrigin.scheme}://$host:${_upstreamOrigin.port}'
         : null;
   }
 
-  /// Starts listening on `127.0.0.1:0`. Calling multiple times is a no-op.
-  Future<void> start() async {
+  /// Starts listening on `127.0.0.1:0`. Concurrent calls share the same startup
+  /// future and calling again when already running is a no-op.
+  Future<void> start() {
+    if (_closed || isRunning) return Future<void>.value();
+    final existing = _startFuture;
+    if (existing != null) return existing;
+    late final Future<void> future;
+    future = _startInternal().whenComplete(() {
+      if (identical(_startFuture, future)) {
+        _startFuture = null;
+      }
+    });
+    _startFuture = future;
+    return future;
+  }
+
+  Future<void> _startInternal() async {
     if (_closed || isRunning) return;
 
     if (_injectedClient == null && useBackgroundIsolate) {
       final readyPort = ReceivePort();
-      final isolate = await Isolate.spawn(
-        _proxyIsolateMain,
-        _ProxyIsolateInit(
-          baseUrl: _baseUrl,
-          accessToken: _accessToken,
-          nonce: _nonce,
-          enableDebugLogs: _enableDebugLogs,
-          replyPort: readyPort.sendPort,
-        ),
-        debugName: 'jellyfin_stream_proxy',
-      );
-      final first = await readyPort.first;
-      readyPort.close();
-      if (first case (final int boundPort, final SendPort controlPort)) {
-        if (_closed) {
-          final ackPort = ReceivePort();
-          controlPort.send(('close', ackPort.sendPort));
-          await ackPort.first.timeout(
-            const Duration(seconds: 1),
-            onTimeout: () => 'timeout',
-          );
-          ackPort.close();
-          isolate.kill(priority: Isolate.immediate);
+      final errorPort = ReceivePort();
+      final exitPort = ReceivePort();
+      final completer = Completer<Object?>();
+      late final StreamSubscription<dynamic> readySub;
+      late final StreamSubscription<dynamic> errorSub;
+      late final StreamSubscription<dynamic> exitSub;
+      Isolate? isolate;
+
+      readySub = readyPort.listen((msg) {
+        if (!completer.isCompleted) completer.complete(msg);
+      });
+      errorSub = errorPort.listen((err) {
+        if (!completer.isCompleted) {
+          completer.complete(('error', _sanitizeLogText('$err')));
+        }
+      });
+      exitSub = exitPort.listen((_) {
+        if (!completer.isCompleted) {
+          completer.complete(('error', 'Proxy isolate exited unexpectedly'));
+        } else if (isolate != null && identical(_isolate, isolate)) {
+          _isolate = null;
+          _controlSendPort = null;
+          _boundPort = null;
+          _isolateExitSub = null;
+          _isolateExitPort = null;
+          unawaited(exitSub.cancel());
+          exitPort.close();
+        }
+      });
+
+      try {
+        isolate = await Isolate.spawn(
+          _proxyIsolateMain,
+          _ProxyIsolateInit(
+            baseUrl: _baseUrl,
+            accessToken: _accessToken,
+            nonce: _nonce,
+            enableDebugLogs: _enableDebugLogs,
+            replyPort: readyPort.sendPort,
+          ),
+          onError: errorPort.sendPort,
+          onExit: exitPort.sendPort,
+          debugName: 'jellyfin_stream_proxy',
+        );
+        final first = await completer.future.timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => ('error', 'Proxy isolate startup timed out'),
+        );
+        if (first case (final int boundPort, final SendPort controlPort)) {
+          if (_closed) {
+            final ackPort = ReceivePort();
+            controlPort.send(('close', ackPort.sendPort));
+            await ackPort.first.timeout(
+              const Duration(seconds: 1),
+              onTimeout: () => 'timeout',
+            );
+            ackPort.close();
+            await exitSub.cancel();
+            exitPort.close();
+            isolate.kill(priority: Isolate.immediate);
+            return;
+          }
+          _isolate = isolate;
+          _boundPort = boundPort;
+          _controlSendPort = controlPort;
+          _isolateExitPort = exitPort;
+          _isolateExitSub = exitSub;
           return;
         }
-        _isolate = isolate;
-        _boundPort = boundPort;
-        _controlSendPort = controlPort;
-        return;
+        if (first case ('error', final String errorMsg)) {
+          throw HttpException(
+            'Failed to start proxy isolate: ${_sanitizeLogText(errorMsg)}',
+          );
+        }
+        throw const HttpException('Failed to start proxy isolate');
+      } on Object {
+        await exitSub.cancel();
+        exitPort.close();
+        isolate?.kill(priority: Isolate.immediate);
+        rethrow;
+      } finally {
+        await readySub.cancel();
+        await errorSub.cancel();
+        readyPort.close();
+        errorPort.close();
       }
-      isolate.kill(priority: Isolate.immediate);
-      if (first case ('error', final String errorMsg)) {
-        throw HttpException('Failed to start proxy isolate: $errorMsg');
-      }
-      return;
     }
 
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -200,15 +279,18 @@ class JellyfinStreamProxy {
     final activePort = port;
     if (!isRunning || activePort == null) return upstreamUrl;
     final uri = Uri.tryParse(upstreamUrl);
-    if (uri == null ||
-        uri.scheme.toLowerCase() != _upstreamOrigin.scheme ||
-        uri.host.toLowerCase() != _upstreamOrigin.host.toLowerCase() ||
-        uri.port != _upstreamOrigin.port) {
+    if (uri == null || !_matchesUpstreamOrigin(uri)) {
       return upstreamUrl;
     }
     final normalizedPath = uri.path.startsWith('/') ? uri.path : '/${uri.path}';
-    final querySuffix = uri.hasQuery ? '?${uri.query}' : '';
-    return 'http://127.0.0.1:$activePort/$_nonce$normalizedPath$querySuffix';
+    return uri
+        .replace(
+          scheme: 'http',
+          host: '127.0.0.1',
+          port: activePort,
+          path: '/$_nonce$normalizedPath',
+        )
+        .toString();
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
@@ -217,6 +299,7 @@ class JellyfinStreamProxy {
       await _safeSendStatus(request.response, HttpStatus.serviceUnavailable);
       return;
     }
+    final serverPort = server.port;
 
     if (request.method != 'GET' && request.method != 'HEAD') {
       await _safeSendStatus(request.response, HttpStatus.methodNotAllowed);
@@ -240,20 +323,51 @@ class JellyfinStreamProxy {
     );
 
     try {
-      final upstreamReq = await _client.openUrl(request.method, upstreamUri);
-      upstreamReq.followRedirects = true;
-      for (final header in _forwardedRequestHeaders) {
-        final value = request.headers.value(header);
-        if (value != null && value.isNotEmpty) {
-          upstreamReq.headers.set(header, value);
+      var currentUri = upstreamUri;
+      late HttpClientResponse upstreamRes;
+      const maxRedirects = 5;
+      for (var hop = 0; ; hop++) {
+        final upstreamReq = await _client.openUrl(request.method, currentUri);
+        upstreamReq.followRedirects = false;
+        for (final header in _forwardedRequestHeaders) {
+          final value = request.headers.value(header);
+          if (value != null && value.isNotEmpty) {
+            upstreamReq.headers.set(header, value);
+          }
         }
-      }
-      upstreamReq.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
-      if (_accessToken.isNotEmpty) {
-        upstreamReq.headers.set('X-Emby-Token', _accessToken);
+        upstreamReq.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+        if (_accessToken.isNotEmpty) {
+          upstreamReq.headers.set('X-Emby-Token', _accessToken);
+        }
+
+        final candidate = await upstreamReq.close();
+        final status = candidate.statusCode;
+        final location = candidate.headers.value(HttpHeaders.locationHeader);
+        final isRedirect =
+            status == HttpStatus.movedPermanently ||
+            status == HttpStatus.found ||
+            status == HttpStatus.movedTemporarily ||
+            status == HttpStatus.seeOther ||
+            status == HttpStatus.temporaryRedirect ||
+            status == HttpStatus.permanentRedirect;
+        if (!isRedirect || location == null || location.isEmpty) {
+          upstreamRes = candidate;
+          break;
+        }
+
+        await candidate.drain<void>();
+        if (hop >= maxRedirects) {
+          await _safeSendStatus(request.response, HttpStatus.badGateway);
+          return;
+        }
+        final resolved = currentUri.resolve(location);
+        if (!_matchesUpstreamOrigin(resolved)) {
+          await _safeSendStatus(request.response, HttpStatus.badGateway);
+          return;
+        }
+        currentUri = resolved;
       }
 
-      final upstreamRes = await upstreamReq.close();
       final res = request.response;
       res.statusCode = upstreamRes.statusCode;
 
@@ -266,13 +380,13 @@ class JellyfinStreamProxy {
 
       final contentType = upstreamRes.headers.contentType?.mimeType ?? '';
       final isPlaylist =
-          upstreamPath.toLowerCase().endsWith('.m3u8') ||
+          currentUri.path.toLowerCase().endsWith('.m3u8') ||
           contentType.toLowerCase().contains('mpegurl');
 
       if (isPlaylist && request.method == 'GET') {
         final bodyBytes = await _collectBytes(upstreamRes);
         final decoded = utf8.decode(bodyBytes, allowMalformed: true);
-        final proxyPrefix = 'http://127.0.0.1:${server.port}/$_nonce';
+        final proxyPrefix = 'http://127.0.0.1:$serverPort/$_nonce';
         final rewritten = rewritePlaylistUrls(
           decoded,
           upstreamOriginPrefix: _upstreamPrefix,
@@ -320,10 +434,13 @@ class JellyfinStreamProxy {
   ) async {
     try {
       response.statusCode = statusCode;
+    } on Object {
+      // Headers already sent; still close the response below.
+    }
+    try {
       await response.close();
     } on Object {
-      // Ignore secondary socket errors when headers were already sent or the
-      // downstream player aborted the request during seek/teardown.
+      // Ignore secondary socket errors during abort/teardown.
     }
   }
 
@@ -415,9 +532,13 @@ class JellyfinStreamProxy {
 
     final control = _controlSendPort;
     final isolate = _isolate;
+    final exitSub = _isolateExitSub;
+    final exitPort = _isolateExitPort;
     _controlSendPort = null;
     _isolate = null;
     _boundPort = null;
+    _isolateExitSub = null;
+    _isolateExitPort = null;
 
     if (control != null) {
       final ackPort = ReceivePort();
@@ -428,6 +549,8 @@ class JellyfinStreamProxy {
       );
       ackPort.close();
     }
+    await exitSub?.cancel();
+    exitPort?.close();
     isolate?.kill(priority: Isolate.immediate);
 
     final server = _server;
@@ -471,7 +594,10 @@ Future<void> _proxyIsolateMain(_ProxyIsolateInit init) async {
     init.replyPort.send((inner.port!, controlPort.sendPort));
   } on Object catch (error) {
     controlPort.close();
-    init.replyPort.send(('error', '$error'));
+    init.replyPort.send((
+      'error',
+      JellyfinStreamProxy._sanitizeLogText('$error'),
+    ));
     return;
   }
 

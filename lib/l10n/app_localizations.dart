@@ -5655,12 +5655,6 @@ abstract class AppLocalizations {
   /// **'More Like This'**
   String get jfDetailSimilar;
 
-  /// No description provided for @jfDetailOverview.
-  ///
-  /// In en, this message translates to:
-  /// **'Overview'**
-  String get jfDetailOverview;
-
   /// No description provided for @jfMinutes.
   ///
   /// In en, this message translates to:

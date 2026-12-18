@@ -19,6 +19,14 @@ void main() {
         'http://192.168.1.50:8096/jellyfin',
       );
       expect(
+        normalizeJellyfinBaseUrl('https://jf.example.com/web/?foo=bar#home'),
+        'https://jf.example.com/web',
+      );
+      expect(
+        normalizeJellyfinBaseUrl('http://[::1]:8096/'),
+        'http://[::1]:8096',
+      );
+      expect(
         () => normalizeJellyfinBaseUrl('ftp://invalid'),
         throwsA(
           isA<JellyfinApiException>().having(
@@ -114,6 +122,23 @@ void main() {
         expect(e.toString(), isNot(contains('super-secret-token')));
         expect(e.toString(), isNot(contains('secret.internal')));
       }
+    },
+  );
+
+  test(
+    'isQuickConnectEnabled returns false on non-JSON 200 HTML response',
+    () async {
+      final mock = MockClient(
+        (_) async => http.Response('<html>Bad Gateway Page</html>', 200),
+      );
+      final client = JellyfinClient(
+        httpClient: mock,
+        deviceIdProvider: () => 'dev-1',
+      );
+      expect(
+        await client.isQuickConnectEnabled('http://localhost:8096'),
+        isFalse,
+      );
     },
   );
 }

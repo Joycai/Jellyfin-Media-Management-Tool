@@ -48,6 +48,8 @@ class _JellyfinConnectDialogState extends State<JellyfinConnectDialog> {
   Timer? _pollTimer;
   Timer? _copiedTimer;
   bool _pollInFlight = false;
+  int _qcGeneration = 0;
+  int _probeGeneration = 0;
 
   @override
   void initState() {
@@ -72,6 +74,8 @@ class _JellyfinConnectDialogState extends State<JellyfinConnectDialog> {
   Future<void> _probeServer() async {
     final l10n = AppLocalizations.of(context)!;
     final auth = context.read<JellyfinAuthService>();
+    final probeGen = ++_probeGeneration;
+    final enteredUrl = _urlController.text;
     _stopQuickConnectPolling();
 
     setState(() {
@@ -81,8 +85,8 @@ class _JellyfinConnectDialogState extends State<JellyfinConnectDialog> {
     });
 
     try {
-      final result = await auth.probeServer(_urlController.text);
-      if (!mounted) return;
+      final result = await auth.probeServer(enteredUrl);
+      if (!mounted || probeGen != _probeGeneration) return;
       _urlController.text = result.normalizedUrl;
       setState(() {
         _probe = result;
@@ -92,7 +96,7 @@ class _JellyfinConnectDialogState extends State<JellyfinConnectDialog> {
         }
       });
     } on JellyfinApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || probeGen != _probeGeneration) return;
       setState(() {
         _probe = null;
         _probing = false;
@@ -102,6 +106,7 @@ class _JellyfinConnectDialogState extends State<JellyfinConnectDialog> {
   }
 
   void _stopQuickConnectPolling() {
+    _qcGeneration++;
     _pollTimer?.cancel();
     _pollTimer = null;
     _pollInFlight = false;
@@ -113,6 +118,7 @@ class _JellyfinConnectDialogState extends State<JellyfinConnectDialog> {
     if (probe == null || !probe.quickConnectEnabled) return;
     final auth = context.read<JellyfinAuthService>();
     _stopQuickConnectPolling();
+    final gen = _qcGeneration;
 
     setState(() {
       _loadingCode = true;
@@ -122,7 +128,7 @@ class _JellyfinConnectDialogState extends State<JellyfinConnectDialog> {
 
     try {
       final state = await auth.initiateQuickConnect(probe.normalizedUrl);
-      if (!mounted) return;
+      if (!mounted || gen != _qcGeneration) return;
       setState(() {
         _quickConnect = state;
         _loadingCode = false;
@@ -132,7 +138,7 @@ class _JellyfinConnectDialogState extends State<JellyfinConnectDialog> {
         (_) => unawaited(_pollQuickConnect()),
       );
     } on JellyfinApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _qcGeneration) return;
       setState(() {
         _loadingCode = false;
         _errorText = e.localizedMessage(l10n);
@@ -146,29 +152,41 @@ class _JellyfinConnectDialogState extends State<JellyfinConnectDialog> {
     final qc = _quickConnect;
     if (probe == null || qc == null || qc.secret.isEmpty) return;
 
+    final gen = _qcGeneration;
     _pollInFlight = true;
     final l10n = AppLocalizations.of(context)!;
     final auth = context.read<JellyfinAuthService>();
     try {
       final next = await auth.checkQuickConnect(probe.normalizedUrl, qc.secret);
-      if (!mounted) return;
+      if (!mounted || gen != _qcGeneration) return;
       setState(() => _quickConnect = next);
       if (next.authenticated) {
         _stopQuickConnectPolling();
+        final completeGen = _qcGeneration;
         setState(() => _signingIn = true);
-        await auth.completeQuickConnect(probe: probe, secret: next.secret);
-        if (!mounted) return;
-        Navigator.of(context).pop(true);
+        try {
+          await auth.completeQuickConnect(probe: probe, secret: next.secret);
+          if (!mounted || completeGen != _qcGeneration) return;
+          Navigator.of(context).pop(true);
+        } on JellyfinApiException catch (e) {
+          if (!mounted || completeGen != _qcGeneration) return;
+          setState(() {
+            _signingIn = false;
+            _errorText = e.localizedMessage(l10n);
+          });
+        }
       }
     } on JellyfinApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _qcGeneration) return;
       _stopQuickConnectPolling();
       setState(() {
         _signingIn = false;
         _errorText = e.localizedMessage(l10n);
       });
     } finally {
-      _pollInFlight = false;
+      if (gen == _qcGeneration) {
+        _pollInFlight = false;
+      }
     }
   }
 
@@ -241,264 +259,295 @@ class _JellyfinConnectDialogState extends State<JellyfinConnectDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.md12,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.lg,
+                      AppSpacing.lg,
+                      AppSpacing.md12,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          width: AppSizes.control,
-                          height: AppSizes.control,
-                          decoration: BoxDecoration(
-                            gradient: t.brandGradient,
-                            borderRadius: BorderRadius.circular(
-                              AppRadii.button,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.dns_rounded,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.md12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                l10n.jfConnectTitle,
-                                style: AppTypeScale.title.copyWith(
-                                  color: t.textTitle,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                l10n.jfConnectSubtitle,
-                                style: AppTypeScale.caption.copyWith(
-                                  color: t.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        AppIconButton(
-                          icon: Icons.close_rounded,
-                          size: AppSizes.controlSm,
-                          onPressed: () => Navigator.of(context).pop(false),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text(
-                      l10n.jfServerUrl,
-                      style: AppTypeScale.caption.copyWith(
-                        color: t.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppTextField(
-                            controller: _urlController,
-                            hint: l10n.jfServerUrlHint,
-                            icon: Icons.link_rounded,
-                            mono: true,
-                            onChanged: (_) {
-                              if (_probe != null) {
-                                _stopQuickConnectPolling();
-                                setState(() {
-                                  _probe = null;
-                                  _quickConnect = null;
-                                });
-                              }
-                            },
-                            onSubmitted: (_) => _probeServer(),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        AppButton.primary(
-                          label: _probing ? l10n.jfProbing : l10n.jfProbeServer,
-                          onPressed: _probing || _signingIn
-                              ? null
-                              : _probeServer,
-                        ),
-                      ],
-                    ),
-                    if (_probe != null) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      _VerifiedBanner(probe: _probe!),
-                      const SizedBox(height: AppSpacing.lg),
-                      GlassSegmented<_AuthMethod>(
-                        value: _method,
-                        onChanged: (next) {
-                          if (next == _method) return;
-                          if (next != _AuthMethod.quickConnect) {
-                            _stopQuickConnectPolling();
-                          }
-                          setState(() {
-                            _method = next;
-                            _errorText = null;
-                          });
-                        },
-                        items: [
-                          GlassSegmentedItem(
-                            value: _AuthMethod.quickConnect,
-                            label: l10n.jfAuthQuickConnect,
-                            icon: Icons.qr_code_2_rounded,
-                          ),
-                          GlassSegmentedItem(
-                            value: _AuthMethod.password,
-                            label: l10n.jfAuthPassword,
-                            icon: Icons.password_rounded,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.md12),
-                      if (_method == _AuthMethod.quickConnect)
-                        _buildQuickConnectPane(l10n, t)
-                      else
-                        _buildPasswordPane(l10n),
-                    ],
-                    if (_errorText != null) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md12,
-                          vertical: AppSpacing.sm,
-                        ),
-                        decoration: BoxDecoration(
-                          color: t.dangerSurface,
-                          borderRadius: BorderRadius.circular(AppRadii.button),
-                          border: Border.all(
-                            color: t.danger.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Row(
+                        Row(
                           children: [
-                            Icon(
-                              Icons.error_outline_rounded,
-                              size: 14,
-                              color: t.dangerText,
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: Text(
-                                _errorText!,
-                                style: AppTypeScale.caption.copyWith(
-                                  color: t.dangerText,
+                            Container(
+                              width: AppSizes.control,
+                              height: AppSizes.control,
+                              decoration: BoxDecoration(
+                                gradient: t.brandGradient,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.button,
                                 ),
                               ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                Icons.dns_rounded,
+                                size: 16,
+                                color: t.badgeText,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.jfConnectTitle,
+                                    style: AppTypeScale.title.copyWith(
+                                      color: t.textTitle,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    l10n.jfConnectSubtitle,
+                                    style: AppTypeScale.caption.copyWith(
+                                      color: t.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            AppIconButton(
+                              icon: Icons.close_rounded,
+                              size: AppSizes.controlSm,
+                              onPressed: () => Navigator.of(context).pop(false),
                             ),
                           ],
                         ),
-                      ),
-                    ],
-                    if (savedServers.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.lg),
-                      AppGroupLabel(
-                        l10n.jfSavedServers,
-                        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                      ),
-                      for (final srv in savedServers)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: AppSpacing.xxs,
+                        const SizedBox(height: AppSpacing.lg),
+                        Text(
+                          l10n.jfServerUrl,
+                          style: AppTypeScale.caption.copyWith(
+                            color: t.textSecondary,
+                            fontWeight: FontWeight.w600,
                           ),
-                          child: Container(
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: AppTextField(
+                                controller: _urlController,
+                                hint: l10n.jfServerUrlHint,
+                                icon: Icons.link_rounded,
+                                mono: true,
+                                enabled: !_signingIn,
+                                onChanged: (_) {
+                                  _probeGeneration++;
+                                  if (_probe != null || _probing) {
+                                    _stopQuickConnectPolling();
+                                    setState(() {
+                                      _probe = null;
+                                      _probing = false;
+                                      _quickConnect = null;
+                                      _loadingCode = false;
+                                    });
+                                  }
+                                },
+                                onSubmitted: _probing || _signingIn
+                                    ? null
+                                    : (_) => _probeServer(),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            AppButton.primary(
+                              label: _probing
+                                  ? l10n.jfProbing
+                                  : l10n.jfProbeServer,
+                              onPressed: _probing || _signingIn
+                                  ? null
+                                  : _probeServer,
+                            ),
+                          ],
+                        ),
+                        if (_probe != null) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          _VerifiedBanner(probe: _probe!),
+                          const SizedBox(height: AppSpacing.lg),
+                          GlassSegmented<_AuthMethod>(
+                            value: _method,
+                            onChanged: (next) {
+                              if (_signingIn || next == _method) return;
+                              if (next != _AuthMethod.quickConnect) {
+                                _stopQuickConnectPolling();
+                              }
+                              setState(() {
+                                _method = next;
+                                _loadingCode = false;
+                                _errorText = null;
+                              });
+                            },
+                            items: [
+                              GlassSegmentedItem(
+                                value: _AuthMethod.quickConnect,
+                                label: l10n.jfAuthQuickConnect,
+                                icon: Icons.qr_code_2_rounded,
+                              ),
+                              GlassSegmentedItem(
+                                value: _AuthMethod.password,
+                                label: l10n.jfAuthPassword,
+                                icon: Icons.password_rounded,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md12),
+                          if (_method == _AuthMethod.quickConnect)
+                            _buildQuickConnectPane(l10n, t)
+                          else
+                            _buildPasswordPane(l10n),
+                        ],
+                        if (_errorText != null) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: AppSpacing.md12,
                               vertical: AppSpacing.sm,
                             ),
                             decoration: BoxDecoration(
-                              color: srv.id == activeServer?.id
-                                  ? t.selectionFill
-                                  : t.controlFill,
+                              color: t.dangerSurface,
                               borderRadius: BorderRadius.circular(
                                 AppRadii.button,
                               ),
                               border: Border.all(
-                                color: srv.id == activeServer?.id
-                                    ? t.selectionStroke
-                                    : t.stroke,
+                                color: t.danger.withValues(alpha: 0.35),
                               ),
                             ),
                             child: Row(
                               children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color:
-                                        srv.id == activeServer?.id &&
-                                            auth.isAuthenticated
-                                        ? t.success
-                                        : t.textMuted,
-                                    shape: BoxShape.circle,
-                                  ),
+                                Icon(
+                                  Icons.error_outline_rounded,
+                                  size: 14,
+                                  color: t.dangerText,
                                 ),
                                 const SizedBox(width: AppSpacing.sm),
                                 Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        srv.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTypeScale.control.copyWith(
-                                          color: t.textTitle,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${srv.username} · ${srv.baseUrl}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: t.monoSmall.copyWith(
-                                          color: t.textMuted,
-                                        ),
-                                      ),
-                                    ],
+                                  child: Text(
+                                    _errorText!,
+                                    style: AppTypeScale.caption.copyWith(
+                                      color: t.dangerText,
+                                    ),
                                   ),
-                                ),
-                                if (srv.id != activeServer?.id)
-                                  AppButton(
-                                    label: l10n.jfSwitchServer,
-                                    height: AppSizes.controlSm,
-                                    onPressed: () async {
-                                      await auth.switchServer(srv.id);
-                                      if (context.mounted &&
-                                          auth.isAuthenticated) {
-                                        Navigator.of(context).pop(true);
-                                      }
-                                    },
-                                  ),
-                                const SizedBox(width: AppSpacing.xs),
-                                AppIconButton(
-                                  icon: Icons.delete_outline_rounded,
-                                  size: AppSizes.controlSm,
-                                  tooltip: l10n.jfRemoveServer,
-                                  onPressed: () => auth.removeServer(srv.id),
                                 ),
                               ],
                             ),
                           ),
-                        ),
-                    ],
-                  ],
+                        ],
+                        if (savedServers.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.lg),
+                          AppGroupLabel(
+                            l10n.jfSavedServers,
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.xs,
+                            ),
+                          ),
+                          for (final srv in savedServers)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.xxs,
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md12,
+                                  vertical: AppSpacing.sm,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: srv.id == activeServer?.id
+                                      ? t.selectionFill
+                                      : t.controlFill,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.button,
+                                  ),
+                                  border: Border.all(
+                                    color: srv.id == activeServer?.id
+                                        ? t.selectionStroke
+                                        : t.stroke,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color:
+                                            srv.id == activeServer?.id &&
+                                                auth.isAuthenticated
+                                            ? t.success
+                                            : t.textMuted,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            srv.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTypeScale.control
+                                                .copyWith(
+                                                  color: t.textTitle,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                          Text(
+                                            '${srv.username} · ${srv.baseUrl}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: t.monoSmall.copyWith(
+                                              color: t.textMuted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (srv.id != activeServer?.id)
+                                      AppButton(
+                                        label: l10n.jfSwitchServer,
+                                        height: AppSizes.controlSm,
+                                        onPressed: _signingIn
+                                            ? null
+                                            : () async {
+                                                _probeGeneration++;
+                                                _stopQuickConnectPolling();
+                                                if (_probing || _loadingCode) {
+                                                  setState(() {
+                                                    _probing = false;
+                                                    _loadingCode = false;
+                                                  });
+                                                }
+                                                await auth.switchServer(srv.id);
+                                                if (context.mounted &&
+                                                    auth.isAuthenticated) {
+                                                  Navigator.of(context)
+                                                      .pop(true);
+                                                }
+                                              },
+                                      ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    AppIconButton(
+                                      icon: Icons.delete_outline_rounded,
+                                      size: AppSizes.controlSm,
+                                      tooltip: l10n.jfRemoveServer,
+                                      onPressed: _signingIn
+                                          ? null
+                                          : () => auth.removeServer(srv.id),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
               DialogActionBar(

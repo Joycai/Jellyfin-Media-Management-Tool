@@ -1,23 +1,22 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:file/file.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jellyfin_media_management_tool/services/jellyfin/jellyfin_auth_service.dart';
 import 'package:jellyfin_media_management_tool/services/jellyfin/jellyfin_library_service.dart';
 
+import '../../helpers/fs.dart';
+
 void main() {
+  late FileSystem fs;
   late Directory tempDir;
 
-  setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('jf_lib_test_');
-  });
-
-  tearDown(() async {
-    if (await tempDir.exists()) {
-      await tempDir.delete(recursive: true);
-    }
+  setUp(() {
+    fs = newMemoryFs();
+    tempDir = fs.directory('/jf_lib_test')..createSync(recursive: true);
   });
 
   test('loads home rails, paginated grid, search, details, and toggles watched state', () async {
@@ -173,8 +172,10 @@ void main() {
 
     final auth = JellyfinAuthService(
       httpClient: mock,
+      fileSystem: fs,
       storageDirProvider: () async => tempDir,
     );
+    addTearDown(auth.dispose);
     await auth.init();
     final lib = JellyfinLibraryService(auth: auth);
     addTearDown(lib.dispose);
@@ -344,8 +345,10 @@ void main() {
 
     final auth = JellyfinAuthService(
       httpClient: mock,
+      fileSystem: fs,
       storageDirProvider: () async => tempDir,
     );
+    addTearDown(auth.dispose);
     await auth.init();
     final lib = JellyfinLibraryService(auth: auth);
     addTearDown(lib.dispose);
@@ -380,5 +383,101 @@ void main() {
       'ep-a1',
       'ep-a2',
     ]);
+  });
+
+  test('discards stale grid responses on view switch and ignores updates after dispose', () async {
+    final firstViewStarted = Completer<void>();
+    final firstViewRelease = Completer<void>();
+
+    final mock = MockClient((req) async {
+      final path = req.url.path;
+      if (path == '/System/Info/Public') {
+        return http.Response(
+          jsonEncode({'Id': 's1', 'ServerName': 'NAS', 'Version': '10.10.3'}),
+          200,
+        );
+      }
+      if (path == '/QuickConnect/Enabled') return http.Response('false', 200);
+      if (path == '/Users/AuthenticateByName') {
+        return http.Response(
+          jsonEncode({
+            'AccessToken': 'tok',
+            'ServerId': 's1',
+            'User': {'Id': 'u1', 'Name': 'reine'},
+          }),
+          200,
+        );
+      }
+      if (path == '/Genres') {
+        return http.Response(
+          jsonEncode({'Items': [], 'TotalRecordCount': 0}),
+          200,
+        );
+      }
+      if (path == '/Users/u1/Items') {
+        final parent = req.url.queryParameters['ParentId'];
+        if (parent == 'view-1') {
+          if (!firstViewStarted.isCompleted) firstViewStarted.complete();
+          await firstViewRelease.future;
+          return http.Response(
+            jsonEncode({
+              'Items': [
+                {'Id': 'stale-1', 'Name': 'Stale Item', 'Type': 'Movie'},
+              ],
+              'TotalRecordCount': 1,
+              'StartIndex': 0,
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'Items': [
+              {'Id': 'fresh-2', 'Name': 'Fresh Item', 'Type': 'Movie'},
+            ],
+            'TotalRecordCount': 1,
+            'StartIndex': 0,
+          }),
+          200,
+        );
+      }
+      return http.Response('Not found', 404);
+    });
+
+    final auth = JellyfinAuthService(
+      httpClient: mock,
+      fileSystem: fs,
+      storageDirProvider: () async => tempDir,
+    );
+    addTearDown(auth.dispose);
+    await auth.init();
+    final probe = await auth.probeServer('http://localhost:8096');
+    await auth.loginWithPassword(
+      probe: probe,
+      username: 'reine',
+      password: 'pw',
+    );
+
+    final lib = JellyfinLibraryService(auth: auth);
+    final staleFuture = lib.openView('view-1');
+    await firstViewStarted.future;
+
+    await lib.openView('view-2');
+    expect(lib.gridItems.single.id, 'fresh-2');
+
+    firstViewRelease.complete();
+    await staleFuture;
+    expect(lib.gridItems.single.id, 'fresh-2');
+
+    // Clearing search on Home cancels in-flight grid loads and clears loading flags.
+    await lib.openHome();
+    expect(lib.loadingGrid, isFalse);
+    expect(lib.loadingMore, isFalse);
+
+    lib.setSearchQuery('pending');
+    lib.dispose();
+    // Mutators after dispose must be no-ops.
+    lib.setSearchQuery('after-dispose');
+    lib.setViewMode(LibraryViewMode.list);
   });
 }

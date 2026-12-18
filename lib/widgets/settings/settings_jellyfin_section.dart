@@ -122,29 +122,32 @@ class _PlaybackPreferencesCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              GlassSegmented<int>(
-                value: prefs.maxStreamingBitrate,
-                onChanged: (bps) => auth.updatePlaybackPrefs(
-                  prefs.copyWith(maxStreamingBitrate: bps),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: GlassSegmented<int>(
+                  value: prefs.maxStreamingBitrate,
+                  onChanged: (bps) => auth.updatePlaybackPrefs(
+                    prefs.copyWith(maxStreamingBitrate: bps),
+                  ),
+                  items: [
+                    GlassSegmentedItem(
+                      value: 40000000,
+                      label: l10n.jfPlayerQualityOriginalLimit,
+                    ),
+                    GlassSegmentedItem(
+                      value: 20000000,
+                      label: l10n.jfPlayerQuality20M,
+                    ),
+                    GlassSegmentedItem(
+                      value: 8000000,
+                      label: l10n.jfPlayerQuality8M,
+                    ),
+                    GlassSegmentedItem(
+                      value: 4000000,
+                      label: l10n.jfPlayerQuality4M,
+                    ),
+                  ],
                 ),
-                items: [
-                  GlassSegmentedItem(
-                    value: 40000000,
-                    label: l10n.jfPlayerQualityOriginalLimit,
-                  ),
-                  GlassSegmentedItem(
-                    value: 20000000,
-                    label: l10n.jfPlayerQuality20M,
-                  ),
-                  GlassSegmentedItem(
-                    value: 8000000,
-                    label: l10n.jfPlayerQuality8M,
-                  ),
-                  GlassSegmentedItem(
-                    value: 4000000,
-                    label: l10n.jfPlayerQuality4M,
-                  ),
-                ],
               ),
             ],
           ),

@@ -55,7 +55,7 @@ String sanitizePlaybackError(String raw) {
   );
   final redactedTokens = strippedUrls.replaceAllMapped(
     RegExp(
-      r'(api_?key|token|x-emby-token)\s*[:=]\s*[^\s&",;]+',
+      r'(api_?key|access_?token|token|x-emby-token)\s*"?\s*[:=]\s*"?[^\s&",;]+"?',
       caseSensitive: false,
     ),
     (m) => '${m.group(1)}=[REDACTED]',
@@ -150,9 +150,13 @@ class MediaKitVideoBackend implements JellyfinPlayerBackend {
 
   Future<void> _configureNativePlayer(NativePlayer native) async {
     try {
+      if (_disposed) return;
       await native.setProperty('cache-on-disk', 'no');
+      if (_disposed) return;
       await native.setProperty('video-sync', 'audio');
+      if (_disposed) return;
       await native.setProperty('hr-seek-framedrop', 'yes');
+      if (_disposed) return;
       await native.observeProperty('hwdec-current', (value) async {
         if (_disposed || _hwdecController.isClosed) return;
         final normalized = value.trim().toLowerCase();
@@ -162,6 +166,10 @@ class MediaKitVideoBackend implements JellyfinPlayerBackend {
               : normalized,
         );
       });
+      if (_disposed) {
+        await native.unobserveProperty('hwdec-current');
+        return;
+      }
       _observingHwdec = true;
     } catch (_) {
       // Ignore optional property errors on non-standard libmpv builds.
@@ -445,7 +453,17 @@ class JellyfinPlaybackController extends ChangeNotifier {
   Timer? _countdownTimer;
   JellyfinStreamProxy? _httpsProxy;
   String? _httpsProxyKey;
+  Future<JellyfinStreamProxy?>? _proxyStartFuture;
+  String? _proxyStartKey;
   DateTime? _lastPositionUiPush;
+  int _openGeneration = 0;
+  bool _hasLaunchedCurrentItem = false;
+  String? _lastOpenMediaSourceId;
+  int _lastOpenStartTimeTicks = 0;
+  int? _lastOpenAudioStreamIndex;
+  int? _lastOpenSubtitleStreamIndex;
+  bool _lastOpenUseStreamDefaults = true;
+  bool _lastOpenForceTranscode = false;
 
   List<JellyfinItem> _partQueue = const [];
   int _currentPartIndex = 0;
@@ -544,9 +562,9 @@ class JellyfinPlaybackController extends ChangeNotifier {
         }
       }),
       _backend.errorStream.listen((err) {
-        if (isDirectPlaying &&
-            !_directPlayFallbackAttempted &&
-            !_fallbackInProgress) {
+        if (_disposed) return;
+        if (_fallbackInProgress) return;
+        if (isDirectPlaying && !_directPlayFallbackAttempted) {
           _directPlayFallbackAttempted = true;
           _fallbackInProgress = true;
           _didFallbackToTranscode = true;
@@ -625,6 +643,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
   /// Begins streaming the current item (or [startPositionTicks] override).
   Future<void> start({String? mediaSourceId, int? startPositionTicks}) async {
     _cancelCountdown();
+    _hasLaunchedCurrentItem = false;
     final initialTicks =
         startPositionTicks ?? _currentItem.userData.playbackPositionTicks;
     await _openPlayback(
@@ -632,6 +651,33 @@ class JellyfinPlaybackController extends ChangeNotifier {
       mediaSourceId: mediaSourceId ?? _currentItem.mediaSources.firstOrNull?.id,
       startTimeTicks: initialTicks,
       useStreamDefaults: true,
+    );
+  }
+
+  /// Retries playback for the active item using the last launch parameters (if
+  /// not yet launched for [_currentItem]) or the active source and position.
+  Future<void> retry() async {
+    if (_disposed) return;
+    _cancelCountdown();
+    final hasLaunched = _hasLaunchedCurrentItem && _activeMediaSource != null;
+    await _openPlayback(
+      item: _currentItem,
+      mediaSourceId: hasLaunched
+          ? _activeMediaSource!.id
+          : _lastOpenMediaSourceId,
+      startTimeTicks: hasLaunched
+          ? durationToTicks(_position)
+          : _lastOpenStartTimeTicks,
+      audioStreamIndex: hasLaunched
+          ? _selectedAudioStreamIndex
+          : _lastOpenAudioStreamIndex,
+      subtitleStreamIndex: hasLaunched
+          ? _activeBurnInSubtitleIndex
+          : _lastOpenSubtitleStreamIndex,
+      useStreamDefaults: hasLaunched ? false : _lastOpenUseStreamDefaults,
+      forceTranscode: hasLaunched
+          ? _didFallbackToTranscode
+          : _lastOpenForceTranscode,
     );
   }
 
@@ -644,8 +690,18 @@ class JellyfinPlaybackController extends ChangeNotifier {
     bool useStreamDefaults = false,
     bool forceTranscode = false,
   }) async {
+    if (_disposed) return;
+    final gen = ++_openGeneration;
+    _lastOpenMediaSourceId = mediaSourceId;
+    _lastOpenStartTimeTicks = startTimeTicks;
+    _lastOpenAudioStreamIndex = audioStreamIndex;
+    _lastOpenSubtitleStreamIndex = subtitleStreamIndex;
+    _lastOpenUseStreamDefaults = useStreamDefaults;
+    _lastOpenForceTranscode = forceTranscode;
+
     final server = _auth.activeServer;
     if (server == null || !_auth.isAuthenticated) {
+      _loading = false;
       _lastApiError = const JellyfinApiException(
         JellyfinErrorKind.unauthorized,
       );
@@ -658,9 +714,10 @@ class JellyfinPlaybackController extends ChangeNotifier {
     _engineError = null;
     notifyListeners();
 
-    await _stopCurrentServerSession();
-
     try {
+      await _stopCurrentServerSession();
+      if (_disposed || gen != _openGeneration) return;
+
       final effectiveMode = forceTranscode
           ? JellyfinDecodeMode.serverTranscode
           : _activeDecodeMode;
@@ -687,7 +744,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
         enableDirectStream: strategy.enableDirectStream,
         enableTranscoding: true,
       );
-      if (_disposed) return;
+      if (_disposed || gen != _openGeneration) return;
 
       var activeInfo = info;
       var source = _resolveSource(
@@ -708,21 +765,25 @@ class JellyfinPlaybackController extends ChangeNotifier {
             subtitleStreamIndex ?? source.defaultSubtitleStreamIndex;
       }
 
+      var effectiveSubtitleParam = subtitleStreamIndex;
+
       if (strategy.enableDirectPlay && source.supportsDirectPlay) {
         _activePlayMethod = 'DirectPlay';
         _activeBurnInSubtitleIndex = null;
         _didFallbackToTranscode = false;
         _directPlayFallbackAttempted = false;
 
+        final candidateDirectUrl = source.directStreamUrl;
         final rawDirectUrl =
-            source.directStreamUrl ??
-            _auth.client.directStreamUrl(
-              server,
-              itemId: item.id,
-              mediaSourceId: source.id,
-              eTag: source.eTag,
-              playSessionId: activeInfo.playSessionId,
-            );
+            (candidateDirectUrl != null && candidateDirectUrl.isNotEmpty)
+            ? candidateDirectUrl
+            : _auth.client.directStreamUrl(
+                server,
+                itemId: item.id,
+                mediaSourceId: source.id,
+                eTag: source.eTag,
+                playSessionId: activeInfo.playSessionId,
+              );
         await _launchBackendStream(
           server: server,
           item: item,
@@ -731,12 +792,14 @@ class JellyfinPlaybackController extends ChangeNotifier {
           startTimeTicks: startTimeTicks,
           rawStreamUrl: rawDirectUrl,
           playMethod: 'DirectPlay',
+          generation: gen,
         );
-        if (_disposed) return;
+        if (_disposed || gen != _openGeneration) return;
         await _applyDirectPlayTracks(
           server: server,
           item: item,
           source: source,
+          generation: gen,
         );
         return;
       }
@@ -744,6 +807,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
       if (strategy.enableDirectPlay && !source.supportsDirectPlay) {
         _didFallbackToTranscode = true;
         _directPlayFallbackAttempted = true;
+        effectiveSubtitleParam = null;
         const fallbackStrategy = ServerTranscodePlaybackStrategy();
         final fallbackProfile = fallbackStrategy.buildDeviceProfile(
           maxStreamingBitrate: _maxStreamingBitrate,
@@ -761,7 +825,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
           enableDirectStream: false,
           enableTranscoding: true,
         );
-        if (_disposed) return;
+        if (_disposed || gen != _openGeneration) return;
         source =
             _resolveSource(activeInfo, item: item, mediaSourceId: source.id) ??
             source;
@@ -780,7 +844,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
       // If initial default subtitle is bitmap, request burn-in session.
       if (selectedSub != null &&
           selectedSub.isBitmapSubtitleStream &&
-          subtitleStreamIndex != selectedSub.index) {
+          effectiveSubtitleParam != selectedSub.index) {
         final burnInInfo = await _auth.client.getPlaybackInfo(
           server,
           item.id,
@@ -794,7 +858,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
           enableDirectStream: false,
           enableTranscoding: true,
         );
-        if (_disposed) return;
+        if (_disposed || gen != _openGeneration) return;
         final burnSource = burnInInfo.mediaSources.firstOrNull ?? source;
         _activeBurnInSubtitleIndex = selectedSub.index;
         await _launchBackendStream(
@@ -810,6 +874,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
             playSessionId: burnInInfo.playSessionId,
           ),
           playMethod: 'Transcode',
+          generation: gen,
         );
         return;
       }
@@ -817,7 +882,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
       _activeBurnInSubtitleIndex =
           selectedSub != null &&
               selectedSub.isBitmapSubtitleStream &&
-              subtitleStreamIndex == selectedSub.index
+              effectiveSubtitleParam == selectedSub.index
           ? selectedSub.index
           : null;
 
@@ -834,7 +899,9 @@ class JellyfinPlaybackController extends ChangeNotifier {
           playSessionId: activeInfo.playSessionId,
         ),
         playMethod: 'Transcode',
+        generation: gen,
       );
+      if (_disposed || gen != _openGeneration) return;
 
       if (selectedSub != null && selectedSub.isTextSubtitleStream) {
         final subUrl = _auth.client.subtitleUrl(
@@ -844,7 +911,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
           stream: selectedSub,
         );
         final resolvedSubUrl = await _preparePlaybackUrl(server, subUrl);
-        if (_disposed) return;
+        if (_disposed || gen != _openGeneration) return;
         await _backend.setExternalSubtitle(
           resolvedSubUrl,
           title: selectedSub.readableTitle,
@@ -854,10 +921,14 @@ class JellyfinPlaybackController extends ChangeNotifier {
         await _backend.clearSubtitle();
       }
     } on JellyfinApiException catch (e) {
-      _lastApiError = e;
+      if (!_disposed && gen == _openGeneration) {
+        _lastApiError = e;
+      }
     } finally {
-      _loading = false;
-      notifyListeners();
+      if (!_disposed && gen == _openGeneration) {
+        _loading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -887,17 +958,22 @@ class JellyfinPlaybackController extends ChangeNotifier {
     required JellyfinItem item,
     required JellyfinMediaSource source,
     required String playSessionId,
-  }) =>
-      source.transcodingUrl ??
-      '/Videos/${item.id}/master.m3u8?MediaSourceId=${source.id}'
-          '&PlaySessionId=$playSessionId&VideoCodec=h264&AudioCodec=aac'
-          '&MaxStreamingBitrate=$_maxStreamingBitrate'
-          '&api_key=${Uri.encodeQueryComponent(server.accessToken)}';
+  }) {
+    final transcodingUrl = source.transcodingUrl;
+    if (transcodingUrl != null && transcodingUrl.isNotEmpty) {
+      return transcodingUrl;
+    }
+    return '/Videos/${item.id}/master.m3u8?MediaSourceId=${source.id}'
+        '&PlaySessionId=$playSessionId&VideoCodec=h264&AudioCodec=aac'
+        '&MaxStreamingBitrate=$_maxStreamingBitrate'
+        '&api_key=${Uri.encodeQueryComponent(server.accessToken)}';
+  }
 
   Future<void> _applyDirectPlayTracks({
     required JellyfinServerProfile server,
     required JellyfinItem item,
     required JellyfinMediaSource source,
+    required int generation,
   }) async {
     final audioNum = embeddedAudioTrackNumber(
       source,
@@ -906,7 +982,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
     if (audioNum != null) {
       await _backend.setEmbeddedAudioTrack(audioNum);
     }
-    if (_disposed) return;
+    if (_disposed || generation != _openGeneration) return;
 
     final selectedSub = _findSubtitleStream(
       source,
@@ -924,7 +1000,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
         stream: selectedSub,
       );
       final resolvedSubUrl = await _preparePlaybackUrl(server, subUrl);
-      if (_disposed) return;
+      if (_disposed || generation != _openGeneration) return;
       await _backend.setExternalSubtitle(
         resolvedSubUrl,
         title: selectedSub.readableTitle,
@@ -940,6 +1016,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
 
   Future<void> _fallbackDirectPlayToTranscode() async {
     try {
+      if (_disposed) return;
       await _openPlayback(
         item: _currentItem,
         mediaSourceId: _activeMediaSource?.id,
@@ -956,6 +1033,50 @@ class JellyfinPlaybackController extends ChangeNotifier {
   @visibleForTesting
   bool get hasActiveHttpsProxy => _httpsProxy?.isRunning ?? false;
 
+  Future<JellyfinStreamProxy?> _ensureProxy(
+    JellyfinServerProfile server,
+  ) async {
+    final key = '${server.baseUrl}|${server.accessToken}';
+    final current = _httpsProxy;
+    if (current != null && _httpsProxyKey == key && current.isRunning) {
+      return current;
+    }
+    final inFlight = _proxyStartFuture;
+    if (inFlight != null && _proxyStartKey == key) {
+      return inFlight;
+    }
+    final oldProxy = _httpsProxy;
+    _httpsProxy = null;
+    _httpsProxyKey = null;
+
+    late final Future<JellyfinStreamProxy?> future;
+    future =
+        () async {
+          await oldProxy?.close();
+          if (_disposed) return null;
+          final proxy = JellyfinStreamProxy(
+            baseUrl: server.baseUrl,
+            accessToken: server.accessToken,
+          );
+          await proxy.start();
+          if (_disposed || !identical(_proxyStartFuture, future)) {
+            await proxy.close();
+            return _disposed ? null : _httpsProxy;
+          }
+          _httpsProxy = proxy;
+          _httpsProxyKey = key;
+          return proxy;
+        }().whenComplete(() {
+          if (identical(_proxyStartFuture, future)) {
+            _proxyStartFuture = null;
+            _proxyStartKey = null;
+          }
+        });
+    _proxyStartFuture = future;
+    _proxyStartKey = key;
+    return future;
+  }
+
   Future<String> _preparePlaybackUrl(
     JellyfinServerProfile server,
     String rawUrl,
@@ -963,24 +1084,11 @@ class JellyfinPlaybackController extends ChangeNotifier {
     if (!server.baseUrl.toLowerCase().startsWith('https://')) {
       return rawUrl;
     }
-    final key = '${server.baseUrl}|${server.accessToken}';
-    if (_httpsProxy == null ||
-        _httpsProxyKey != key ||
-        !_httpsProxy!.isRunning) {
-      await _httpsProxy?.close();
-      final proxy = JellyfinStreamProxy(
-        baseUrl: server.baseUrl,
-        accessToken: server.accessToken,
-      );
-      await proxy.start();
-      if (_disposed) {
-        await proxy.close();
-        return rawUrl;
-      }
-      _httpsProxy = proxy;
-      _httpsProxyKey = key;
+    final proxy = await _ensureProxy(server);
+    if (proxy == null || _disposed || !proxy.isRunning) {
+      return rawUrl;
     }
-    return _httpsProxy!.wrapUrl(rawUrl);
+    return proxy.wrapUrl(rawUrl);
   }
 
   Future<void> _launchBackendStream({
@@ -991,10 +1099,11 @@ class JellyfinPlaybackController extends ChangeNotifier {
     required int startTimeTicks,
     required String rawStreamUrl,
     required String playMethod,
+    required int generation,
   }) async {
     final streamUrl = _auth.client.resolveServerUrl(server, rawStreamUrl);
     final resolvedUrl = await _preparePlaybackUrl(server, streamUrl);
-    if (_disposed) return;
+    if (_disposed || generation != _openGeneration) return;
     final isProxied = resolvedUrl != streamUrl;
 
     _currentItem = item.copyWith(
@@ -1002,7 +1111,9 @@ class JellyfinPlaybackController extends ChangeNotifier {
     );
     _playSessionId = playSessionId;
     _activeMediaSource = source;
+    _hasLaunchedCurrentItem = true;
     _activeHwdec = null;
+    _engineError = null;
     _position = ticksToDuration(startTimeTicks);
     _lastPositionUiPush = null;
     _positionNotifier.value = _position;
@@ -1013,11 +1124,15 @@ class JellyfinPlaybackController extends ChangeNotifier {
       httpHeaders: isProxied ? null : {'X-Emby-Token': server.accessToken},
       start: startTimeTicks > 0 ? ticksToDuration(startTimeTicks) : null,
     );
+    if (_disposed || generation != _openGeneration) return;
+
     if (_rate != 1.0) {
       await _backend.setRate(_rate);
+      if (_disposed || generation != _openGeneration) return;
     }
     if (_volume != 100) {
       await _backend.setVolume(_volume);
+      if (_disposed || generation != _openGeneration) return;
     }
 
     await _auth.client.reportPlaybackStart(
@@ -1032,6 +1147,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
           : _activeBurnInSubtitleIndex,
       playMethod: playMethod,
     );
+    if (_disposed || generation != _openGeneration) return;
 
     _startHeartbeat();
   }
@@ -1076,20 +1192,41 @@ class JellyfinPlaybackController extends ChangeNotifier {
     _playSessionId = null;
     if (server == null || source == null || sessionId == null) return;
 
-    final ticks = durationToTicks(_position);
-    await _auth.client.reportPlaybackStopped(
-      server,
+    await _sendStopRequests(
+      server: server,
       itemId: _currentItem.id,
       mediaSourceId: source.id,
       playSessionId: sessionId,
-      positionTicks: ticks,
+      positionTicks: durationToTicks(_position),
+      playMethod: sessionPlayMethod,
     );
-    if (sessionPlayMethod != 'DirectPlay') {
-      await _auth.client.stopActiveEncodings(server, playSessionId: sessionId);
+  }
+
+  Future<void> _sendStopRequests({
+    required JellyfinServerProfile server,
+    required String itemId,
+    required String mediaSourceId,
+    required String playSessionId,
+    required int positionTicks,
+    required String playMethod,
+  }) async {
+    await _auth.client.reportPlaybackStopped(
+      server,
+      itemId: itemId,
+      mediaSourceId: mediaSourceId,
+      playSessionId: playSessionId,
+      positionTicks: positionTicks,
+    );
+    if (playMethod != 'DirectPlay') {
+      await _auth.client.stopActiveEncodings(
+        server,
+        playSessionId: playSessionId,
+      );
     }
   }
 
   Future<void> togglePlayPause() async {
+    if (_disposed) return;
     if (_playing) {
       await _backend.pause();
     } else {
@@ -1098,6 +1235,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
   }
 
   Future<void> seek(Duration target) async {
+    if (_disposed) return;
     final maxDur = duration;
     final clamped = maxDur > Duration.zero
         ? Duration(
@@ -1108,18 +1246,21 @@ class JellyfinPlaybackController extends ChangeNotifier {
     _lastPositionUiPush = DateTime.now();
     _positionNotifier.value = clamped;
     await _backend.seek(clamped);
+    if (_disposed) return;
     unawaited(_reportProgress());
   }
 
   Future<void> seekRelative(Duration delta) => seek(_position + delta);
 
   Future<void> setVolume(double value) async {
+    if (_disposed) return;
     _volume = value.clamp(0, 100);
     notifyListeners();
     await _backend.setVolume(_volume);
   }
 
   Future<void> setPlaybackSpeed(double speed) async {
+    if (_disposed) return;
     _rate = speed.clamp(0.5, 2.0);
     notifyListeners();
     await _backend.setRate(_rate);
@@ -1131,13 +1272,20 @@ class JellyfinPlaybackController extends ChangeNotifier {
   /// - In Server Transcode mode, stops the prior server transcode and reopens
   ///   from the current timestamp with the new `AudioStreamIndex`.
   Future<void> selectAudioStream(int index) async {
-    if (_selectedAudioStreamIndex == index) return;
+    if (_disposed || _selectedAudioStreamIndex == index) return;
     _selectedAudioStreamIndex = index;
     final source = _activeMediaSource;
     if (isDirectPlaying && source != null) {
       final trackNum = embeddedAudioTrackNumber(source, index);
       if (trackNum != null) {
+        final localGen = ++_openGeneration;
+        _loading = false;
         await _backend.setEmbeddedAudioTrack(trackNum);
+        if (_disposed ||
+            localGen != _openGeneration ||
+            _selectedAudioStreamIndex != index) {
+          return;
+        }
         notifyListeners();
         unawaited(_reportProgress());
         return;
@@ -1162,50 +1310,83 @@ class JellyfinPlaybackController extends ChangeNotifier {
   ///   `SubtitleTrack.uri` and bitmap subtitles reconnect for burn-in encoding.
   /// - `null` turns subtitles off.
   Future<void> selectSubtitleStream(int? index) async {
-    if (_selectedSubtitleStreamIndex == index) return;
+    if (_disposed || _selectedSubtitleStreamIndex == index) return;
     final server = _auth.activeServer;
     final source = _activeMediaSource;
     if (server == null || source == null) return;
 
+    final JellyfinMediaStream? resolvedStream;
+    if (index != null) {
+      resolvedStream = _findSubtitleStream(source, index);
+      if (resolvedStream == null) return;
+    } else {
+      resolvedStream = null;
+    }
     _selectedSubtitleStreamIndex = index;
 
     if (isDirectPlaying) {
-      if (index == null) {
+      if (resolvedStream == null) {
+        final localGen = ++_openGeneration;
+        _loading = false;
         await _backend.clearSubtitle();
+        if (_disposed ||
+            localGen != _openGeneration ||
+            _selectedSubtitleStreamIndex != index) {
+          return;
+        }
         notifyListeners();
         unawaited(_reportProgress());
         return;
       }
-      final stream = _findSubtitleStream(source, index);
-      if (stream == null) return;
-      if (stream.isExternal) {
+      if (resolvedStream.isExternal) {
+        final localGen = ++_openGeneration;
+        _loading = false;
         final subUrl = _auth.client.subtitleUrl(
           server,
           itemId: _currentItem.id,
           mediaSourceId: source.id,
-          stream: stream,
+          stream: resolvedStream,
         );
         final resolvedSubUrl = await _preparePlaybackUrl(server, subUrl);
-        if (_disposed) return;
+        if (_disposed ||
+            localGen != _openGeneration ||
+            _selectedSubtitleStreamIndex != index) {
+          return;
+        }
         await _backend.setExternalSubtitle(
           resolvedSubUrl,
-          title: stream.readableTitle,
-          language: stream.language,
+          title: resolvedStream.readableTitle,
+          language: resolvedStream.language,
         );
+        if (_disposed ||
+            localGen != _openGeneration ||
+            _selectedSubtitleStreamIndex != index) {
+          return;
+        }
         notifyListeners();
         unawaited(_reportProgress());
         return;
       }
-      final trackNum = embeddedSubtitleTrackNumber(source, index);
+      final trackNum = embeddedSubtitleTrackNumber(
+        source,
+        resolvedStream.index,
+      );
       if (trackNum != null) {
+        final localGen = ++_openGeneration;
+        _loading = false;
         await _backend.setEmbeddedSubtitleTrack(trackNum);
+        if (_disposed ||
+            localGen != _openGeneration ||
+            _selectedSubtitleStreamIndex != index) {
+          return;
+        }
         notifyListeners();
         unawaited(_reportProgress());
         return;
       }
     }
 
-    if (index == null) {
+    if (resolvedStream == null) {
       if (_activeBurnInSubtitleIndex != null) {
         _activeBurnInSubtitleIndex = null;
         notifyListeners();
@@ -1218,16 +1399,19 @@ class JellyfinPlaybackController extends ChangeNotifier {
           forceTranscode: _didFallbackToTranscode,
         );
       } else {
+        final localGen = ++_openGeneration;
+        _loading = false;
         await _backend.clearSubtitle();
-        notifyListeners();
+        if (!_disposed &&
+            localGen == _openGeneration &&
+            _selectedSubtitleStreamIndex == index) {
+          notifyListeners();
+        }
       }
       return;
     }
 
-    final stream = _findSubtitleStream(source, index);
-    if (stream == null) return;
-
-    if (stream.isTextSubtitleStream) {
+    if (resolvedStream.isTextSubtitleStream) {
       if (_activeBurnInSubtitleIndex != null) {
         _activeBurnInSubtitleIndex = null;
         notifyListeners();
@@ -1241,39 +1425,58 @@ class JellyfinPlaybackController extends ChangeNotifier {
         );
         return;
       }
+      final localGen = ++_openGeneration;
+      _loading = false;
       final subUrl = _auth.client.subtitleUrl(
         server,
         itemId: _currentItem.id,
         mediaSourceId: source.id,
-        stream: stream,
+        stream: resolvedStream,
       );
       final resolvedSubUrl = await _preparePlaybackUrl(server, subUrl);
-      if (_disposed) return;
+      if (_disposed ||
+          localGen != _openGeneration ||
+          _selectedSubtitleStreamIndex != index) {
+        return;
+      }
       await _backend.setExternalSubtitle(
         resolvedSubUrl,
-        title: stream.readableTitle,
-        language: stream.language,
+        title: resolvedStream.readableTitle,
+        language: resolvedStream.language,
       );
+      if (_disposed ||
+          localGen != _openGeneration ||
+          _selectedSubtitleStreamIndex != index) {
+        return;
+      }
       notifyListeners();
       return;
     }
 
     // Bitmap subtitle: reconnect HLS with burn-in SubtitleStreamIndex.
+    final localGen = ++_openGeneration;
+    _loading = false;
     await _backend.clearSubtitle();
+    if (_disposed ||
+        localGen != _openGeneration ||
+        _selectedSubtitleStreamIndex != index) {
+      return;
+    }
     notifyListeners();
     await _openPlayback(
       item: _currentItem,
       mediaSourceId: source.id,
       startTimeTicks: durationToTicks(_position),
       audioStreamIndex: _selectedAudioStreamIndex,
-      subtitleStreamIndex: stream.index,
+      subtitleStreamIndex: resolvedStream.index,
       forceTranscode: _didFallbackToTranscode,
     );
   }
 
   /// Switches to a different [MediaSource] version at the current position.
   Future<void> selectMediaSource(String mediaSourceId) async {
-    if (_activeMediaSource?.id == mediaSourceId) return;
+    if (_disposed || _activeMediaSource?.id == mediaSourceId) return;
+    _hasLaunchedCurrentItem = false;
     await _openPlayback(
       item: _currentItem,
       mediaSourceId: mediaSourceId,
@@ -1285,7 +1488,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
   /// Switches back to Direct Play (original stream + local hardware decoding)
   /// from the current timestamp.
   Future<void> selectDirectPlay() async {
-    if (isDirectPlaying) return;
+    if (_disposed || isDirectPlaying) return;
     _activeDecodeMode = JellyfinDecodeMode.localHardware;
     _didFallbackToTranscode = false;
     _directPlayFallbackAttempted = false;
@@ -1303,6 +1506,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
   /// Updates max streaming bitrate and switches to HLS server transcoding from
   /// the current position.
   Future<void> selectBitrate(int maxStreamingBitrate) async {
+    if (_disposed) return;
     if (!isDirectPlaying &&
         _activeDecodeMode == JellyfinDecodeMode.serverTranscode &&
         _maxStreamingBitrate == maxStreamingBitrate) {
@@ -1324,8 +1528,9 @@ class JellyfinPlaybackController extends ChangeNotifier {
 
   /// Jumps to a specific video part (`AdditionalParts`) by index.
   Future<void> selectPart(int index, {int startPositionTicks = 0}) async {
-    if (index < 0 || index >= _partQueue.length) return;
+    if (_disposed || index < 0 || index >= _partQueue.length) return;
     _cancelCountdown();
+    _hasLaunchedCurrentItem = false;
     _currentPartIndex = index;
     _currentItem = _partQueue[index];
     notifyListeners();
@@ -1342,8 +1547,9 @@ class JellyfinPlaybackController extends ChangeNotifier {
     int index, {
     List<JellyfinItem>? resolvedParts,
   }) async {
-    if (index < 0 || index >= _episodeQueue.length) return;
+    if (_disposed || index < 0 || index >= _episodeQueue.length) return;
     _cancelCountdown();
+    _hasLaunchedCurrentItem = false;
     _currentEpisodeIndex = index;
     final episode = _episodeQueue[index];
     _partQueue = List.unmodifiable(
@@ -1390,6 +1596,10 @@ class JellyfinPlaybackController extends ChangeNotifier {
     notifyListeners();
 
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_disposed) {
+        timer.cancel();
+        return;
+      }
       final current = _nextCountdownSeconds;
       if (current == null || current <= 1) {
         timer.cancel();
@@ -1402,6 +1612,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
   }
 
   Future<void> playNextNow() async {
+    if (_disposed) return;
     final isPart = _nextIsPart;
     final target = _nextQueuedItem;
     _cancelCountdown();
@@ -1414,6 +1625,7 @@ class JellyfinPlaybackController extends ChangeNotifier {
   }
 
   void cancelNextCountdown() {
+    if (_disposed) return;
     _cancelCountdown();
     notifyListeners();
   }
@@ -1427,6 +1639,8 @@ class JellyfinPlaybackController extends ChangeNotifier {
 
   /// Stops local player and cleans up server playback session + ActiveEncodings.
   Future<void> stopAndCleanup() async {
+    _openGeneration++;
+    _loading = false;
     _cancelCountdown();
     await _stopCurrentServerSession();
     try {
@@ -1436,22 +1650,58 @@ class JellyfinPlaybackController extends ChangeNotifier {
     }
   }
 
+  Future<void> _stopBackendAndProxy(JellyfinStreamProxy? proxy) async {
+    try {
+      await _backend.stop();
+    } catch (_) {
+      // Ignore backend stop failures during dispose.
+    }
+    await proxy?.close();
+    try {
+      await _backend.dispose();
+    } catch (_) {
+      // Ignore backend dispose failures during dispose.
+    }
+  }
+
   @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _openGeneration++;
     _cancelCountdown();
     _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     for (final sub in _subs) {
       unawaited(sub.cancel());
     }
     _subs.clear();
-    unawaited(
-      _stopCurrentServerSession().whenComplete(() async {
-        await _httpsProxy?.close();
-        await _backend.dispose();
-      }),
-    );
+
+    final server = _auth.activeServer;
+    final source = _activeMediaSource;
+    final sessionId = _playSessionId;
+    final sessionPlayMethod = _activePlayMethod;
+    final itemId = _currentItem.id;
+    final ticks = durationToTicks(_position);
+    _playSessionId = null;
+
+    final proxy = _httpsProxy;
+    _httpsProxy = null;
+    _httpsProxyKey = null;
+
+    unawaited(_stopBackendAndProxy(proxy));
+    if (server != null && source != null && sessionId != null) {
+      unawaited(
+        _sendStopRequests(
+          server: server,
+          itemId: itemId,
+          mediaSourceId: source.id,
+          playSessionId: sessionId,
+          positionTicks: ticks,
+          playMethod: sessionPlayMethod,
+        ),
+      );
+    }
     _positionNotifier.dispose();
     super.dispose();
   }

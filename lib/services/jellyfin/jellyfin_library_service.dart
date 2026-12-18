@@ -96,6 +96,10 @@ class JellyfinLibraryService extends ChangeNotifier {
   int _gridTotalCount = 0;
   List<String> _genres = [];
   JellyfinApiException? _error;
+  bool _disposed = false;
+  int _homeEpoch = 0;
+  int _gridEpoch = 0;
+  int _genresEpoch = 0;
 
   JellyfinLibraryService({required this._auth}) {
     _auth.addListener(_onAuthChanged);
@@ -156,6 +160,11 @@ class JellyfinLibraryService extends ChangeNotifier {
   }
 
   void _resetState() {
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
+    _homeEpoch++;
+    _gridEpoch++;
+    _genresEpoch++;
     _loadedServerKey = null;
     _hasLoadedHome = false;
     _loadingHome = false;
@@ -195,7 +204,8 @@ class JellyfinLibraryService extends ChangeNotifier {
 
   Future<void> loadHome() async {
     final server = _auth.activeServer;
-    if (server == null || !_auth.isAuthenticated) return;
+    if (_disposed || server == null || !_auth.isAuthenticated) return;
+    final epoch = ++_homeEpoch;
 
     _loadingHome = true;
     _error = null;
@@ -208,6 +218,7 @@ class JellyfinLibraryService extends ChangeNotifier {
         client.getResumeItems(server, limit: 16),
         client.getNextUp(server, limit: 16),
       ]);
+      if (_disposed || epoch != _homeEpoch) return;
 
       final views = (results[0] as List<JellyfinView>)
           .where((v) => _isSupportedCollection(v.collectionType))
@@ -218,13 +229,14 @@ class JellyfinLibraryService extends ChangeNotifier {
       final latestMap = <String, List<JellyfinItem>>{};
       await Future.wait(
         views.map((view) async {
+          if (_disposed || epoch != _homeEpoch) return;
           try {
             final latest = await client.getLatestItems(
               server,
               parentId: view.id,
               limit: 16,
             );
-            if (latest.isNotEmpty) {
+            if (!_disposed && epoch == _homeEpoch && latest.isNotEmpty) {
               latestMap[view.id] = latest;
             }
           } on JellyfinApiException {
@@ -232,6 +244,7 @@ class JellyfinLibraryService extends ChangeNotifier {
           }
         }),
       );
+      if (_disposed || epoch != _homeEpoch) return;
 
       final hero = _buildHeroItems(resume: resume, latestByView: latestMap);
 
@@ -243,17 +256,27 @@ class JellyfinLibraryService extends ChangeNotifier {
       _hasLoadedHome = true;
       _loadedServerKey = '${server.id}:${server.userId}:${server.accessToken}';
     } on JellyfinApiException catch (e) {
+      if (_disposed || epoch != _homeEpoch) return;
       _error = e;
-      if (e.kind == JellyfinErrorKind.unauthorized) {
+      if (e.kind == JellyfinErrorKind.unauthorized && e.statusCode != 403) {
         unawaited(_auth.validateActiveSession());
       }
     } finally {
-      _loadingHome = false;
-      notifyListeners();
+      if (!_disposed && epoch == _homeEpoch) {
+        _loadingHome = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<void> openHome() async {
+    if (_disposed) return;
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
+    _gridEpoch++;
+    _genresEpoch++;
+    _loadingGrid = false;
+    _loadingMore = false;
     _section = LibrarySectionKind.home;
     _selectedViewId = null;
     _selectedGenre = null;
@@ -264,6 +287,11 @@ class JellyfinLibraryService extends ChangeNotifier {
   }
 
   Future<void> openView(String viewId) async {
+    if (_disposed) return;
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
+    _gridEpoch++;
+    _genresEpoch++;
     _section = LibrarySectionKind.view;
     _selectedViewId = viewId;
     _selectedGenre = null;
@@ -273,6 +301,11 @@ class JellyfinLibraryService extends ChangeNotifier {
   }
 
   Future<void> openContinueWatching() async {
+    if (_disposed) return;
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
+    _gridEpoch++;
+    _genresEpoch++;
     _section = LibrarySectionKind.continueWatching;
     _selectedViewId = null;
     _selectedGenre = null;
@@ -281,6 +314,11 @@ class JellyfinLibraryService extends ChangeNotifier {
   }
 
   Future<void> openFavorites() async {
+    if (_disposed) return;
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
+    _gridEpoch++;
+    _genresEpoch++;
     _section = LibrarySectionKind.favorites;
     _selectedViewId = null;
     _selectedGenre = null;
@@ -289,26 +327,27 @@ class JellyfinLibraryService extends ChangeNotifier {
   }
 
   void setViewMode(LibraryViewMode mode) {
-    if (_viewMode == mode) return;
+    if (_disposed || _viewMode == mode) return;
     _viewMode = mode;
     notifyListeners();
   }
 
   Future<void> setSort(LibrarySort value) async {
-    if (_sort == value) return;
+    if (_disposed || _sort == value) return;
     _sort = value;
     notifyListeners();
     await loadGrid(reset: true);
   }
 
   Future<void> setFilter(LibraryFilter value) async {
-    if (_filter == value) return;
+    if (_disposed || _filter == value) return;
     _filter = value;
     notifyListeners();
     await loadGrid(reset: true);
   }
 
   Future<void> setGenre(String? genre) async {
+    if (_disposed) return;
     final normalized = (genre == null || genre.isEmpty) ? null : genre;
     if (_selectedGenre == normalized) return;
     _selectedGenre = normalized;
@@ -319,7 +358,7 @@ class JellyfinLibraryService extends ChangeNotifier {
   /// Updates the top-bar search query. Triggers a debounced remote query when
   /// non-empty, or restores the active section view immediately when cleared.
   void setSearchQuery(String query) {
-    if (_searchQuery == query) return;
+    if (_disposed || _searchQuery == query) return;
     _searchQuery = query;
     _searchDebounce?.cancel();
     if (!_auth.isAuthenticated || _auth.activeServer == null) {
@@ -328,6 +367,9 @@ class JellyfinLibraryService extends ChangeNotifier {
     }
     if (query.trim().isEmpty) {
       if (_section == LibrarySectionKind.home) {
+        _gridEpoch++;
+        _loadingGrid = false;
+        _loadingMore = false;
         _gridItems = [];
         _gridTotalCount = 0;
         notifyListeners();
@@ -339,15 +381,20 @@ class JellyfinLibraryService extends ChangeNotifier {
     }
     notifyListeners();
     _searchDebounce = Timer(const Duration(milliseconds: 280), () {
+      if (_disposed) return;
       unawaited(loadGrid(reset: true));
     });
   }
 
   Future<void> loadGenres() async {
     final server = _auth.activeServer;
-    if (server == null || !_auth.isAuthenticated) return;
+    if (_disposed || server == null || !_auth.isAuthenticated) return;
+    final epoch = ++_genresEpoch;
+    final viewId = _selectedViewId;
     try {
-      _genres = await _auth.client.getGenres(server, parentId: _selectedViewId);
+      final loaded = await _auth.client.getGenres(server, parentId: viewId);
+      if (_disposed || epoch != _genresEpoch) return;
+      _genres = loaded;
       notifyListeners();
     } on JellyfinApiException {
       // Genre list is optional; preserve grid even if server fails this lookup.
@@ -356,11 +403,13 @@ class JellyfinLibraryService extends ChangeNotifier {
 
   Future<void> loadGrid({bool reset = true}) async {
     final server = _auth.activeServer;
-    if (server == null || !_auth.isAuthenticated) return;
+    if (_disposed || server == null || !_auth.isAuthenticated) return;
     if (!reset && (_loadingMore || _loadingGrid || !hasMoreGrid)) return;
 
+    final epoch = ++_gridEpoch;
     if (reset) {
       _loadingGrid = true;
+      _loadingMore = false;
       _error = null;
     } else {
       _loadingMore = true;
@@ -421,6 +470,7 @@ class JellyfinLibraryService extends ChangeNotifier {
         );
       }
 
+      if (_disposed || epoch != _gridEpoch) return;
       if (reset) {
         _gridItems = page.items;
       } else {
@@ -428,14 +478,17 @@ class JellyfinLibraryService extends ChangeNotifier {
       }
       _gridTotalCount = page.totalRecordCount;
     } on JellyfinApiException catch (e) {
+      if (_disposed || epoch != _gridEpoch) return;
       _error = e;
-      if (e.kind == JellyfinErrorKind.unauthorized) {
+      if (e.kind == JellyfinErrorKind.unauthorized && e.statusCode != 403) {
         unawaited(_auth.validateActiveSession());
       }
     } finally {
-      _loadingGrid = false;
-      _loadingMore = false;
-      notifyListeners();
+      if (!_disposed && epoch == _gridEpoch) {
+        _loadingGrid = false;
+        _loadingMore = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -685,6 +738,7 @@ class JellyfinLibraryService extends ChangeNotifier {
   Future<JellyfinItem> togglePlayed(JellyfinItem item) async {
     final server = _auth.activeServer;
     if (server == null) return item;
+    final serverKey = _loadedServerKey;
     final nextPlayed = !item.userData.played;
     final updated = item.copyWith(
       userData: item.userData.copyWith(
@@ -700,7 +754,9 @@ class JellyfinLibraryService extends ChangeNotifier {
       await _auth.client.setPlayed(server, item.id, played: nextPlayed);
       return updated;
     } on JellyfinApiException {
-      _updateCachedItem(item);
+      if (!_disposed && _loadedServerKey == serverKey) {
+        _updateCachedItem(item);
+      }
       rethrow;
     }
   }
@@ -708,6 +764,7 @@ class JellyfinLibraryService extends ChangeNotifier {
   Future<JellyfinItem> toggleFavorite(JellyfinItem item) async {
     final server = _auth.activeServer;
     if (server == null) return item;
+    final serverKey = _loadedServerKey;
     final nextFavorite = !item.userData.isFavorite;
     final updated = item.copyWith(
       userData: item.userData.copyWith(isFavorite: nextFavorite),
@@ -717,12 +774,15 @@ class JellyfinLibraryService extends ChangeNotifier {
       await _auth.client.setFavorite(server, item.id, favorite: nextFavorite);
       return updated;
     } on JellyfinApiException {
-      _updateCachedItem(item);
+      if (!_disposed && _loadedServerKey == serverKey) {
+        _updateCachedItem(item);
+      }
       rethrow;
     }
   }
 
   void _updateCachedItem(JellyfinItem updated) {
+    if (_disposed) return;
     _heroItems = _replaceInList(_heroItems, updated);
     _resumeItems = _replaceInList(_resumeItems, updated);
     _nextUpItems = _replaceInList(_nextUpItems, updated);
@@ -804,6 +864,10 @@ class JellyfinLibraryService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _homeEpoch++;
+    _gridEpoch++;
+    _genresEpoch++;
     _searchDebounce?.cancel();
     _auth.removeListener(_onAuthChanged);
     super.dispose();

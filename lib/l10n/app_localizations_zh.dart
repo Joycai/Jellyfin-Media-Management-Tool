@@ -3113,9 +3113,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get jfDetailSimilar => '相似推荐';
 
   @override
-  String get jfDetailOverview => '简介';
-
-  @override
   String jfMinutes(int minutes) {
     return '$minutes 分钟';
   }

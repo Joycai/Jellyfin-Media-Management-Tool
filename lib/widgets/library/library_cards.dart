@@ -393,7 +393,7 @@ class _PosterMediaCardState extends State<PosterMediaCard> {
                                   Text(
                                     item.communityRating!.toStringAsFixed(1),
                                     style: t.monoTiny.copyWith(
-                                      color: Colors.white,
+                                      color: AppPalette.onTerminal,
                                     ),
                                   ),
                                 ],

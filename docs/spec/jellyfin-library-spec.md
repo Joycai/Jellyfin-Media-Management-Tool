@@ -1,6 +1,6 @@
 # Jellyfin 媒体库与播放器 · 设计规格与实施计划
 
-> 状态：**第一期（M1–M4）已实现 · M5 本地硬件加速待后续迭代** · 对应可交互概念原型：[jellyfin-library-prototype.html](jellyfin-library-prototype.html)  
+> 状态：**第一期（M1–M4）与第二期（M5 本地硬件加速与 Direct Play）均已实现** · 对应可交互概念原型：[jellyfin-library-prototype.html](jellyfin-library-prototype.html)  
 > 视觉令牌与外壳遵循：[01 通用标准](ui-redesign/01-foundations.md) · [02 程序外壳](ui-redesign/02-shell.md) · [03 浏览与详情](ui-redesign/03-browse.md)
 
 ---
@@ -25,6 +25,7 @@ lib/
 │   ├── jellyfin_client.dart              # 纯 HTTP 客户端与 MediaBrowser 鉴权头封装
 │   ├── jellyfin_auth_service.dart        # ChangeNotifier: 服务器管理、探测、双认证、Token 校验
 │   ├── jellyfin_library_service.dart     # ChangeNotifier: 视图、首页聚合、分页网格、详情与图片 URL
+│   ├── jellyfin_stream_proxy.dart        # 后台 Isolate 本地 HTTPS 回环代理（BoringSSL / Range / m3u8 重写）
 │   └── jellyfin_playback_controller.dart # ChangeNotifier: 两期播放策略、分段队列、音轨/字幕、进度心跳
 ├── widgets/library/
 │   ├── library_shell.dart                # 媒体库分区主容器（未连接引导态 / 已连接主界面）
@@ -66,7 +67,7 @@ lib/
     }
   ],
   "playback": {
-    "decodeMode": "serverTranscode",
+    "decodeMode": "localHardware",
     "maxStreamingBitrate": 20000000,
     "autoPlayNextEpisode": true,
     "autoPlayNextPart": true
@@ -95,7 +96,7 @@ lib/
 ### 3.1 统一请求头与安全规则
 所有请求通过 `JellyfinClient` 发送，统一注入：
 ```http
-Authorization: MediaBrowser Client="Jellyfin Media Management Tool", Device="<OS>", DeviceId="<deviceId>", Version="1.3.4"
+Authorization: MediaBrowser Client="Jellyfin Media Management Tool", Device="<OS>", DeviceId="<deviceId>", Version="1.4.0"
 ```
 已登录会话追加 `, Token="<accessToken>"`。
 - **异常脱敏**：绝不将完整 URL（可能带 `api_key` 或内网拓扑）或原始 `Authorization` 头写入 UI Toast 或错误日志。
@@ -137,9 +138,9 @@ Authorization: MediaBrowser Client="Jellyfin Media Management Tool", Device="<OS
 
 ## 四、类 Infuse 界面与交互设计
 
-严格遵循 [01 通用标准](ui-redesign/01-foundations.md)、[02 程序外壳](ui-redesign/02-shell.md) 与 [设计令牌](../lib/theme/design_tokens.dart)：
+严格遵循 [01 通用标准](ui-redesign/01-foundations.md)、[02 程序外壳](ui-redesign/02-shell.md) 与 [设计令牌](../../lib/theme/design_tokens.dart)：
 - **全套令牌驱动**：不出现硬编码颜色、圆角或时长，同时适配深色/浅色主题与用户自定义强调色。
-- **玻璃渲染性能护栏**（遵循 [agent-invariants.md](../architecture/agent-invariants.md#L134-L135)）：动态海报墙与背景图不放入 `BakedBackdropScope` 模糊采样层之下；详情页 Backdrop 使用透明到窗口底色的梯度暗幕（Gradient Scrim）融合，避免每帧触发背景重烘焙。
+- **玻璃渲染性能护栏**（遵循 [agent-invariants.md](../architecture/agent-invariants.md#L136-L137)）：动态海报墙与背景图不放入 `BakedBackdropScope` 模糊采样层之下；详情页 Backdrop 使用透明到窗口底色的梯度暗幕（Gradient Scrim）融合，避免每帧触发背景重烘焙。
 
 ### 4.1 整体骨架（48 顶栏 / 244 侧栏 / flex 主区 / 28 状态栏）
 - **48px 统一顶栏**：切至「媒体库」分区时，顶栏搜索框即时切换为媒体库全局搜索（`GET /Users/{userId}/Items?SearchTerm=...&Recursive=true`）；右侧动作区新增「服务器切换/状态」快捷入口或刷新按钮。
@@ -212,13 +213,13 @@ Authorization: MediaBrowser Client="Jellyfin Media Management Tool", Device="<OS
    - 每 10 秒心跳 + 暂停/Seek/切轨瞬间：`POST /Sessions/Playing/Progress`
    - 退出/切换条目/切换音轨与码率时：`POST /Sessions/Playing/Stopped` **并调用** `DELETE /Videos/ActiveEncodings?deviceId={deviceId}&playSessionId={playSessionId}` 立即终止服务端 FFmpeg 进程，防止服务端 CPU/磁盘泄漏。
 
-#### 第二期（后续增强）：本地硬件加速直连解码（Direct Play）
+#### 第二期（已实现）：本地硬件加速直连解码（Direct Play）
 1. **开启直连 Profile**：在 `DeviceProfile` 中补全 `DirectPlayProfiles`（`mkv,mp4,webm,mov` + `h264,hevc,av1,vp9` + `aac,ac3,eac3,dts,truehd,flac`），优先拉取 `/Videos/{itemId}/stream?Static=true&MediaSourceId=...`。
 2. **libmpv 硬件解码**：
-   - 初始化 `VideoController` 时配置 `VideoControllerConfiguration(enableHardwareAcceleration: true)` 并设置 mpv 属性 `hwdec=auto-safe`（Windows D3D11VA / macOS VideoToolbox / Linux VAAPI）。
+   - 初始化 `VideoController` 时配置 `VideoControllerConfiguration(hwdec: 'auto-safe', enableHardwareAcceleration: true)`（Windows D3D11VA / macOS VideoToolbox / Linux VAAPI）并监听 `hwdec-current`。
    - 保持现有规则：绝不在 Windows runner 中使用 `DartProject::set_gpu_preference`（避免破坏 `media_kit` 纹理）。
 3. **直连轨道切换与失败回退**：直连模式下所有内封音轨、文本/图形字幕均通过 `media_kit` 原生 `setAudioTrack` / `setSubtitleTrack` 毫秒级切换；若遇硬解失败或服务端拒绝直连，自动降级为第一期的服务端转码方案。
-4. **设置开放**：在「设置 → Jellyfin」开放解码模式选择（自动优先硬解 / 仅本地解码 / 强制服务端转码）。
+4. **设置开放**：在「设置 → Jellyfin」开放解码模式选择（本地硬件加速 Direct Play / 服务端 HLS 转码）。
 
 ---
 

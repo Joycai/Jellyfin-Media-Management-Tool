@@ -191,16 +191,14 @@ class JellyfinPublicSystemInfo {
   });
 
   factory JellyfinPublicSystemInfo.fromJson(Map<String, dynamic> json) {
+    final rawWizard =
+        json['StartupWizardCompleted'] ?? json['startupWizardCompleted'];
     return JellyfinPublicSystemInfo(
       id: (json['Id'] ?? json['id'] ?? '').toString(),
       serverName: (json['ServerName'] ?? json['serverName'] ?? 'Jellyfin')
           .toString(),
       version: (json['Version'] ?? json['version'] ?? '').toString(),
-      startupWizardCompleted:
-          (json['StartupWizardCompleted'] ??
-                  json['startupWizardCompleted'] ??
-                  true)
-              as bool,
+      startupWizardCompleted: rawWizard is bool ? rawWizard : true,
     );
   }
 }
@@ -219,13 +217,13 @@ class JellyfinQuickConnectState {
   });
 
   factory JellyfinQuickConnectState.fromJson(Map<String, dynamic> json) {
-    final rawDate = (json['DateAdded'] ?? json['dateAdded']) as String?;
+    final rawDate = json['DateAdded'] ?? json['dateAdded'];
+    final rawAuth = json['Authenticated'] ?? json['authenticated'];
     return JellyfinQuickConnectState(
       secret: (json['Secret'] ?? json['secret'] ?? '').toString(),
       code: (json['Code'] ?? json['code'] ?? '').toString(),
-      authenticated:
-          (json['Authenticated'] ?? json['authenticated'] ?? false) as bool,
-      dateAdded: rawDate == null ? null : DateTime.tryParse(rawDate),
+      authenticated: rawAuth is bool ? rawAuth : false,
+      dateAdded: rawDate is String ? DateTime.tryParse(rawDate) : null,
     );
   }
 }

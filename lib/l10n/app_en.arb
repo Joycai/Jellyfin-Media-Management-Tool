@@ -1242,7 +1242,6 @@
   "jfDetailCollectionItems": "Collection Items",
   "jfDetailCast": "Cast & Crew",
   "jfDetailSimilar": "More Like This",
-  "jfDetailOverview": "Overview",
   "jfMinutes": "{minutes} min",
   "@jfMinutes": {
     "placeholders": {

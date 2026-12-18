@@ -53,6 +53,9 @@ class JellyfinAuthService extends ChangeNotifier {
       JellyfinConnectionState.disconnected;
   JellyfinApiException? _lastError;
   bool _initialized = false;
+  bool _disposed = false;
+  int _sessionEpoch = 0;
+  Future<void> _persistChain = Future<void>.value();
 
   JellyfinAuthService({
     http.Client? httpClient,
@@ -97,6 +100,12 @@ class JellyfinAuthService extends ChangeNotifier {
 
   bool get hasSavedServer => activeServer != null;
 
+  void _notifyIfAlive() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   Future<void> init() async {
     try {
       final file = await _storageFile();
@@ -112,17 +121,19 @@ class JellyfinAuthService extends ChangeNotifier {
     } catch (_) {
       // Unreadable credential file starts clean rather than blocking startup.
     }
+    if (_disposed) return;
     if (_deviceId.isEmpty) {
       _deviceId = _generateUuidV4();
       await _persist();
     }
+    if (_disposed) return;
     if (activeServer?.hasToken ?? false) {
       _connectionState = JellyfinConnectionState.connected;
     } else {
       _connectionState = JellyfinConnectionState.disconnected;
     }
     _initialized = true;
-    notifyListeners();
+    _notifyIfAlive();
   }
 
   void _loadFromJson(Map<String, dynamic> json) {
@@ -145,14 +156,17 @@ class JellyfinAuthService extends ChangeNotifier {
 
   /// Verifies the active server token via `GET /Users/Me`.
   Future<bool> validateActiveSession() async {
+    if (_disposed) return false;
     final server = activeServer;
+    final epoch = _sessionEpoch;
     if (server == null || !server.hasToken) {
       _connectionState = JellyfinConnectionState.disconnected;
-      notifyListeners();
+      _notifyIfAlive();
       return false;
     }
     try {
       final user = await client.getCurrentUser(server);
+      if (_disposed || epoch != _sessionEpoch) return false;
       _replaceServer(
         server.copyWith(
           userId: user.id.isNotEmpty ? user.id : server.userId,
@@ -163,20 +177,22 @@ class JellyfinAuthService extends ChangeNotifier {
       _connectionState = JellyfinConnectionState.connected;
       _lastError = null;
       await _persist();
-      notifyListeners();
+      if (_disposed || epoch != _sessionEpoch) return false;
+      _notifyIfAlive();
       return true;
     } on JellyfinApiException catch (e) {
-      if (e.kind == JellyfinErrorKind.unauthorized) {
+      if (_disposed || epoch != _sessionEpoch) return false;
+      if (e.kind == JellyfinErrorKind.unauthorized && e.statusCode != 403) {
         _connectionState = JellyfinConnectionState.sessionExpired;
         _lastError = e;
-        notifyListeners();
+        _notifyIfAlive();
         return false;
       }
       _lastError = e;
       // Preserve connected state on transient offline checks only if explicitly
       // handled, otherwise mark error so user can retry.
       _connectionState = JellyfinConnectionState.error;
-      notifyListeners();
+      _notifyIfAlive();
       return false;
     }
   }
@@ -205,9 +221,11 @@ class JellyfinAuthService extends ChangeNotifier {
     required JellyfinProbeResult probe,
     required String secret,
   }) async {
+    final previousState = _connectionState;
+    final epoch = _sessionEpoch;
     _connectionState = JellyfinConnectionState.connecting;
     _lastError = null;
-    notifyListeners();
+    _notifyIfAlive();
     try {
       final auth = await client.authenticateWithQuickConnect(
         probe.normalizedUrl,
@@ -215,11 +233,11 @@ class JellyfinAuthService extends ChangeNotifier {
       );
       return await _saveAuthResult(probe: probe, auth: auth);
     } on JellyfinApiException catch (e) {
-      _connectionState = activeServer?.hasToken ?? false
-          ? JellyfinConnectionState.connected
-          : JellyfinConnectionState.error;
-      _lastError = e;
-      notifyListeners();
+      if (!_disposed && epoch == _sessionEpoch) {
+        _connectionState = _restoreFailedAuthState(previousState);
+        _lastError = e;
+        _notifyIfAlive();
+      }
       rethrow;
     }
   }
@@ -229,9 +247,11 @@ class JellyfinAuthService extends ChangeNotifier {
     required String username,
     required String password,
   }) async {
+    final previousState = _connectionState;
+    final epoch = _sessionEpoch;
     _connectionState = JellyfinConnectionState.connecting;
     _lastError = null;
-    notifyListeners();
+    _notifyIfAlive();
     try {
       final auth = await client.authenticateByName(
         probe.normalizedUrl,
@@ -240,19 +260,36 @@ class JellyfinAuthService extends ChangeNotifier {
       );
       return await _saveAuthResult(probe: probe, auth: auth);
     } on JellyfinApiException catch (e) {
-      _connectionState = activeServer?.hasToken ?? false
-          ? JellyfinConnectionState.connected
-          : JellyfinConnectionState.error;
-      _lastError = e;
-      notifyListeners();
+      if (!_disposed && epoch == _sessionEpoch) {
+        _connectionState = _restoreFailedAuthState(previousState);
+        _lastError = e;
+        _notifyIfAlive();
+      }
       rethrow;
     }
+  }
+
+  JellyfinConnectionState _restoreFailedAuthState(
+    JellyfinConnectionState previousState,
+  ) {
+    if (previousState == JellyfinConnectionState.sessionExpired) {
+      return JellyfinConnectionState.sessionExpired;
+    }
+    if (previousState == JellyfinConnectionState.connected &&
+        (activeServer?.hasToken ?? false)) {
+      return JellyfinConnectionState.connected;
+    }
+    return JellyfinConnectionState.error;
   }
 
   Future<JellyfinServerProfile> _saveAuthResult({
     required JellyfinProbeResult probe,
     required JellyfinAuthResult auth,
   }) async {
+    if (auth.accessToken.isEmpty || auth.user.id.isEmpty) {
+      throw const JellyfinApiException(JellyfinErrorKind.invalidResponse);
+    }
+    _sessionEpoch++;
     final existing = _findByServerIdentity(
       serverId: auth.serverId.isNotEmpty ? auth.serverId : probe.systemInfo.id,
       baseUrl: probe.normalizedUrl,
@@ -273,43 +310,49 @@ class JellyfinAuthService extends ChangeNotifier {
     _connectionState = JellyfinConnectionState.connected;
     _lastError = null;
     await _persist();
-    notifyListeners();
+    _notifyIfAlive();
     return profile;
   }
 
   Future<void> switchServer(String id) async {
-    if (_activeServerId == id) return;
+    if (_disposed || _activeServerId == id) return;
     final found = _servers.where((s) => s.id == id).firstOrNull;
     if (found == null) return;
+    final epoch = ++_sessionEpoch;
     _activeServerId = found.id;
     _lastError = null;
     _connectionState = found.hasToken
         ? JellyfinConnectionState.connected
         : JellyfinConnectionState.sessionExpired;
     await _persist();
-    notifyListeners();
+    if (_disposed || epoch != _sessionEpoch) return;
+    _notifyIfAlive();
     if (found.hasToken) {
       await validateActiveSession();
     }
   }
 
   Future<void> logoutActiveServer() async {
+    if (_disposed) return;
     final server = activeServer;
     if (server == null) return;
-    if (server.hasToken) {
-      await client.logout(server);
-    }
+    _sessionEpoch++;
     _replaceServer(server.copyWith(accessToken: ''));
     _activeServerId = null;
     _connectionState = JellyfinConnectionState.disconnected;
     _lastError = null;
+    if (server.hasToken) {
+      unawaited(client.logout(server));
+    }
     await _persist();
-    notifyListeners();
+    _notifyIfAlive();
   }
 
   Future<void> removeServer(String id) async {
+    if (_disposed) return;
     final target = _servers.where((s) => s.id == id).firstOrNull;
     if (target == null) return;
+    _sessionEpoch++;
     if (target.hasToken) {
       unawaited(client.logout(target));
     }
@@ -324,14 +367,14 @@ class JellyfinAuthService extends ChangeNotifier {
                 : JellyfinConnectionState.sessionExpired);
     }
     await _persist();
-    notifyListeners();
+    _notifyIfAlive();
   }
 
   Future<void> updatePlaybackPrefs(JellyfinPlaybackPrefs prefs) async {
-    if (_playbackPrefs == prefs) return;
+    if (_disposed || _playbackPrefs == prefs) return;
     _playbackPrefs = prefs;
     await _persist();
-    notifyListeners();
+    _notifyIfAlive();
   }
 
   JellyfinServerProfile? _findByServerIdentity({
@@ -372,22 +415,33 @@ class JellyfinAuthService extends ChangeNotifier {
     return _fs.file(_fs.path.join(dir.path, storageFileName));
   }
 
-  Future<void> _persist() async {
-    try {
-      final file = await _storageFile();
-      final payload = {
-        'v': schemaVersion,
-        'deviceId': deviceId,
-        'activeServerId': _activeServerId,
-        'servers': [for (final s in _servers) s.toJson()],
-        'playback': _playbackPrefs.toJson(),
-      };
-      await file.writeAsString(
-        const JsonEncoder.withIndent('  ').convert(payload),
-      );
-    } catch (_) {
-      // Storage write errors should not crash UI callbacks.
-    }
+  Future<void> _persist() {
+    final payload = {
+      'v': schemaVersion,
+      'deviceId': deviceId,
+      'activeServerId': _activeServerId,
+      'servers': [for (final s in _servers) s.toJson()],
+      'playback': _playbackPrefs.toJson(),
+    };
+    final encoded = const JsonEncoder.withIndent('  ').convert(payload);
+    _persistChain = _persistChain.then((_) async {
+      try {
+        final file = await _storageFile();
+        await file.writeAsString(encoded);
+      } catch (_) {
+        // Storage write errors should not crash UI callbacks.
+      }
+    });
+    return _persistChain;
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _sessionEpoch++;
+    client.close();
+    super.dispose();
   }
 
   static String _generateUuidV4() {

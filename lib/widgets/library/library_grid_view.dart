@@ -72,9 +72,8 @@ class _LibraryGridViewState extends State<LibraryGridView> {
           ),
       ],
     );
-    if (picked != null) {
-      await lib.setSort(picked);
-    }
+    if (!mounted || picked == null) return;
+    await lib.setSort(picked);
   }
 
   Future<void> _showGenreMenu() async {
@@ -104,9 +103,8 @@ class _LibraryGridViewState extends State<LibraryGridView> {
           ),
       ],
     );
-    if (picked != null) {
-      await lib.setGenre(picked);
-    }
+    if (!mounted || picked == null) return;
+    await lib.setGenre(picked);
   }
 
   @override

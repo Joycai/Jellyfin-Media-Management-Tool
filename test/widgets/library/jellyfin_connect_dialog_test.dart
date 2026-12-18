@@ -136,4 +136,100 @@ void main() {
       expect(auth.activeServer?.name, 'Home Jellyfin');
     },
   );
+
+  testWidgets(
+    'Quick Connect error after approval resets signing-in state and shows error',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final mock = MockClient((req) async {
+        switch (req.url.path) {
+          case '/System/Info/Public':
+            return http.Response(
+              jsonEncode({
+                'Id': 'srv-1',
+                'ServerName': 'Home Jellyfin',
+                'Version': '10.10.3',
+              }),
+              200,
+            );
+          case '/QuickConnect/Enabled':
+            return http.Response('true', 200);
+          case '/QuickConnect/Initiate':
+            return http.Response(
+              jsonEncode({
+                'Secret': 's-123',
+                'Code': '771920',
+                'Authenticated': false,
+              }),
+              200,
+            );
+          case '/QuickConnect/Connect':
+            return http.Response(
+              jsonEncode({
+                'Secret': 's-123',
+                'Code': '771920',
+                'Authenticated': true,
+              }),
+              200,
+            );
+          case '/Users/AuthenticateWithQuickConnect':
+            return http.Response('Server Error', 500);
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final auth = JellyfinAuthService(
+        httpClient: mock,
+        fileSystem: fs,
+        storageDirProvider: () async => fs.directory('/work'),
+      );
+      addTearDown(auth.dispose);
+      await auth.init();
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<JellyfinAuthService>.value(
+          value: auth,
+          child: MaterialApp(
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: const [Locale('en')],
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => showJellyfinConnectDialog(context),
+                  child: const Text('Open Connect'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Connect'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byType(TextField).first,
+        'http://192.168.1.10:8096',
+      );
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Get Quick Connect Code'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      expect(auth.isAuthenticated, isFalse);
+      expect(find.textContaining('500'), findsOneWidget);
+      expect(find.text('Connect'), findsOneWidget);
+    },
+  );
 }

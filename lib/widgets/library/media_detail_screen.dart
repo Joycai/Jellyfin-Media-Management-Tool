@@ -154,19 +154,27 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
         episodes.first;
   }
 
-  Future<void> _togglePlayed() async {
+  Future<void> _runItemToggle(
+    Future<JellyfinItem> Function(JellyfinLibraryService lib) action,
+  ) async {
     final lib = context.read<JellyfinLibraryService>();
-    final updated = await lib.togglePlayed(_item);
-    if (!mounted || _bundle == null) return;
-    setState(() => _bundle = _bundle!.copyWith(item: updated));
+    try {
+      final updated = await action(lib);
+      if (!mounted || _bundle == null) return;
+      setState(() => _bundle = _bundle!.copyWith(item: updated));
+    } on JellyfinApiException catch (e) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.localizedMessage(l10n))));
+    }
   }
 
-  Future<void> _toggleFavorite() async {
-    final lib = context.read<JellyfinLibraryService>();
-    final updated = await lib.toggleFavorite(_item);
-    if (!mounted || _bundle == null) return;
-    setState(() => _bundle = _bundle!.copyWith(item: updated));
-  }
+  Future<void> _togglePlayed() =>
+      _runItemToggle((lib) => lib.togglePlayed(_item));
+
+  Future<void> _toggleFavorite() =>
+      _runItemToggle((lib) => lib.toggleFavorite(_item));
 
   Future<void> _showVersionMenu() async {
     final box =
@@ -190,9 +198,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
           ),
       ],
     );
-    if (picked != null) {
-      setState(() => _selectedMediaSourceId = picked);
-    }
+    if (!mounted || picked == null) return;
+    setState(() => _selectedMediaSourceId = picked);
   }
 
   Future<void> _playPrimary() async {
@@ -264,7 +271,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
           ? '$base · ${primaryEpisode.episodeCode}'
           : base;
     } else {
-      playLabel = item.resumeFraction > 0 ? l10n.jfHeroResume : l10n.jfHeroPlay;
+      final parts = bundle?.orderedParts ?? [item];
+      final hasPartResume = parts.any((p) => p.resumeFraction > 0);
+      playLabel = hasPartResume ? l10n.jfHeroResume : l10n.jfHeroPlay;
     }
 
     final isContainerOnly = item.isBoxSet || item.type == 'Folder';
@@ -1014,11 +1023,12 @@ class _DetailHeroHeader extends StatelessWidget {
                       const SizedBox(width: AppSpacing.xl24),
                       SizedBox(
                         width: _metaCardWidth,
-                        child: GlassSurface(
-                          fill: t.cardFill.withValues(alpha: 0.72),
-                          blur: t.blurPanel,
-                          borderRadius: BorderRadius.circular(AppRadii.card),
-                          border: Border.all(color: t.stroke),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: t.cardFill.withValues(alpha: 0.78),
+                            borderRadius: BorderRadius.circular(AppRadii.card),
+                            border: Border.all(color: t.stroke),
+                          ),
                           padding: const EdgeInsets.all(AppSpacing.lg),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1246,7 +1256,9 @@ class _EpisodeGridCardState extends State<_EpisodeGridCard> {
                             ),
                             child: Text(
                               episode.episodeCode!,
-                              style: t.monoTiny.copyWith(color: Colors.white),
+                              style: t.monoTiny.copyWith(
+                                color: AppPalette.onTerminal,
+                              ),
                             ),
                           ),
                         ),
@@ -1265,7 +1277,7 @@ class _EpisodeGridCardState extends State<_EpisodeGridCard> {
                             child: const Icon(
                               Icons.check_rounded,
                               size: 11,
-                              color: Colors.white,
+                              color: AppPalette.onSuccessSolid,
                             ),
                           ),
                         ),
@@ -1287,7 +1299,9 @@ class _EpisodeGridCardState extends State<_EpisodeGridCard> {
                             ),
                             child: Text(
                               formatPlaybackDuration(episode.runtime),
-                              style: t.monoTiny.copyWith(color: Colors.white),
+                              style: t.monoTiny.copyWith(
+                                color: AppPalette.onTerminal,
+                              ),
                             ),
                           ),
                         ),
