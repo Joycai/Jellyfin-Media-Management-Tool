@@ -17,10 +17,13 @@ class _FakePlayerBackend implements JellyfinPlayerBackend {
   final _buffering = StreamController<bool>.broadcast();
   final _completed = StreamController<bool>.broadcast();
   final _error = StreamController<String>.broadcast();
+  final _hwdec = StreamController<String?>.broadcast();
 
   final List<String> openedUrls = [];
   final List<Map<String, String>?> openedHeaders = [];
   final List<String> externalSubs = [];
+  final List<int> embeddedAudioTracks = [];
+  final List<int> embeddedSubTracks = [];
   int clearSubCalls = 0;
   int stopCalls = 0;
   bool disposed = false;
@@ -29,6 +32,7 @@ class _FakePlayerBackend implements JellyfinPlayerBackend {
   void emitDuration(Duration d) => _dur.add(d);
   void emitCompleted() => _completed.add(true);
   void emitError(String err) => _error.add(err);
+  void emitHwdec(String? hwdec) => _hwdec.add(hwdec);
 
   @override
   VideoController? get videoController => null;
@@ -44,6 +48,8 @@ class _FakePlayerBackend implements JellyfinPlayerBackend {
   Stream<bool> get completedStream => _completed.stream;
   @override
   Stream<String> get errorStream => _error.stream;
+  @override
+  Stream<String?> get hwdecStream => _hwdec.stream;
 
   @override
   Future<void> openMedia(
@@ -65,6 +71,16 @@ class _FakePlayerBackend implements JellyfinPlayerBackend {
   Future<void> setVolume(double volume) async {}
   @override
   Future<void> setRate(double rate) async {}
+
+  @override
+  Future<void> setEmbeddedAudioTrack(int trackNumber) async {
+    embeddedAudioTracks.add(trackNumber);
+  }
+
+  @override
+  Future<void> setEmbeddedSubtitleTrack(int trackNumber) async {
+    embeddedSubTracks.add(trackNumber);
+  }
 
   @override
   Future<void> setExternalSubtitle(
@@ -94,6 +110,7 @@ class _FakePlayerBackend implements JellyfinPlayerBackend {
     await _buffering.close();
     await _completed.close();
     await _error.close();
+    await _hwdec.close();
   }
 }
 
@@ -236,6 +253,7 @@ void main() {
       initialItem: part1,
       partQueue: const [part1, part2],
       backend: backend,
+      strategy: const ServerTranscodePlaybackStrategy(),
     );
 
     await controller.start();
@@ -442,6 +460,7 @@ void main() {
         auth: auth,
         initialItem: item,
         backend: backend,
+        strategy: const ServerTranscodePlaybackStrategy(),
       );
 
       await controller.start();
@@ -504,5 +523,323 @@ void main() {
     expect(notifierUpdates, 2);
 
     controller.dispose();
+  });
+
+  test('Direct Play uses static stream, instant embedded/external tracks, hwdec stream, and switches to/from transcode bitrate', () async {
+    final playbackInfoBodies = <Map<String, dynamic>>[];
+    final startPlayMethods = <String>[];
+    final killedEncodings = <String>[];
+    var sessionCounter = 0;
+
+    final mock = MockClient((req) async {
+      final path = req.url.path;
+      if (path == '/System/Info/Public') {
+        return http.Response(
+          jsonEncode({'Id': 's1', 'ServerName': 'NAS', 'Version': '10.10.3'}),
+          200,
+        );
+      }
+      if (path == '/QuickConnect/Enabled') return http.Response('false', 200);
+      if (path == '/Users/AuthenticateByName') {
+        return http.Response(
+          jsonEncode({
+            'AccessToken': 'tok',
+            'ServerId': 's1',
+            'User': {'Id': 'u1', 'Name': 'reine'},
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/PlaybackInfo')) {
+        sessionCounter++;
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        playbackInfoBodies.add(body);
+        final sid = 'ps-$sessionCounter';
+        return http.Response(
+          jsonEncode({
+            'PlaySessionId': sid,
+            'MediaSources': [
+              {
+                'Id': 'src-m1',
+                'Name': 'Main 4K',
+                'Container': 'mkv',
+                'ETag': 'etag-1',
+                'RunTimeTicks': 600 * jellyfinTicksPerSecond,
+                'SupportsDirectPlay': body['EnableDirectPlay'] == true,
+                'SupportsDirectStream': body['EnableDirectStream'] == true,
+                'SupportsTranscoding': true,
+                'TranscodingUrl': '/Videos/m1/master.m3u8?PlaySessionId=$sid',
+                'DefaultAudioStreamIndex': 1,
+                'MediaStreams': [
+                  {
+                    'Index': 0,
+                    'Type': 'Video',
+                    'Codec': 'hevc',
+                    'Width': 3840,
+                    'Height': 2160,
+                  },
+                  {
+                    'Index': 1,
+                    'Type': 'Audio',
+                    'Codec': 'dts',
+                    'Language': 'jpn',
+                  },
+                  {
+                    'Index': 2,
+                    'Type': 'Audio',
+                    'Codec': 'ac3',
+                    'Language': 'eng',
+                  },
+                  {
+                    'Index': 3,
+                    'Type': 'Subtitle',
+                    'Codec': 'subrip',
+                    'Language': 'chi',
+                    'IsExternal': false,
+                  },
+                  {
+                    'Index': 4,
+                    'Type': 'Subtitle',
+                    'Codec': 'pgssub',
+                    'Language': 'eng',
+                    'IsExternal': false,
+                  },
+                  {
+                    'Index': 5,
+                    'Type': 'Subtitle',
+                    'Codec': 'srt',
+                    'Language': 'jpn',
+                    'IsExternal': true,
+                  },
+                ],
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      if (path == '/Sessions/Playing') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        startPlayMethods.add(body['PlayMethod'].toString());
+        return http.Response('', 204);
+      }
+      if (path == '/Sessions/Playing/Progress' ||
+          path == '/Sessions/Playing/Stopped') {
+        return http.Response('', 204);
+      }
+      if (path == '/Videos/ActiveEncodings') {
+        killedEncodings.add(req.url.queryParameters['playSessionId'] ?? '');
+        return http.Response('', 204);
+      }
+      return http.Response('Not found', 404);
+    });
+
+    final auth = JellyfinAuthService(
+      httpClient: mock,
+      storageDirProvider: () async => tempDir,
+    );
+    await auth.init();
+    final probe = await auth.probeServer('https://nas.example:8097');
+    await auth.loginWithPassword(
+      probe: probe,
+      username: 'reine',
+      password: 'pw',
+    );
+
+    final backend = _FakePlayerBackend();
+    const item = JellyfinItem(id: 'm1', name: 'Direct 4K', type: 'Movie');
+    final controller = JellyfinPlaybackController(
+      auth: auth,
+      initialItem: item,
+      backend: backend,
+    );
+
+    await controller.start();
+    expect(playbackInfoBodies, hasLength(1));
+    expect(playbackInfoBodies.first['EnableDirectPlay'], isTrue);
+    expect(playbackInfoBodies.first['EnableDirectStream'], isTrue);
+    expect(
+      playbackInfoBodies.first['MaxStreamingBitrate'],
+      greaterThanOrEqualTo(
+        LocalHardwarePlaybackStrategy.directPlayBitrateCeiling,
+      ),
+    );
+    expect(controller.decodeMode, JellyfinDecodeMode.localHardware);
+    expect(controller.isDirectPlaying, isTrue);
+    expect(startPlayMethods.single, 'DirectPlay');
+    expect(controller.hasActiveHttpsProxy, isTrue);
+    expect(backend.openedUrls.single, startsWith('http://127.0.0.1:'));
+    expect(
+      backend.openedUrls.single,
+      contains('/Videos/m1/stream?Static=true&MediaSourceId=src-m1'),
+    );
+    expect(backend.openedUrls.single, contains('Tag=etag-1'));
+    expect(backend.embeddedAudioTracks, [1]);
+
+    // Embedded audio and bitmap PGS subtitle switch immediately with zero reconnect.
+    await controller.selectAudioStream(2);
+    expect(playbackInfoBodies, hasLength(1));
+    expect(backend.embeddedAudioTracks, [1, 2]);
+
+    await controller.selectSubtitleStream(4);
+    expect(playbackInfoBodies, hasLength(1));
+    expect(backend.embeddedSubTracks, [2]);
+
+    // External subtitle sidecar attaches via SubtitleTrack.uri with zero reconnect.
+    await controller.selectSubtitleStream(5);
+    expect(playbackInfoBodies, hasLength(1));
+    expect(
+      backend.externalSubs.single,
+      contains('/Videos/m1/src-m1/Subtitles/5/Stream.vtt'),
+    );
+
+    await controller.selectSubtitleStream(null);
+    expect(backend.clearSubCalls, greaterThanOrEqualTo(1));
+
+    backend.emitHwdec('d3d11va');
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.activeHwdec, 'd3d11va');
+
+    // Select bitmap subtitle again, then switch to 8 Mbps transcoding ->
+    // stops DirectPlay (without ActiveEncodings) and initiates burn-in HLS.
+    await controller.selectSubtitleStream(4);
+    await controller.selectBitrate(8000000);
+    expect(killedEncodings, isEmpty);
+    expect(controller.isDirectPlaying, isFalse);
+    expect(controller.decodeMode, JellyfinDecodeMode.serverTranscode);
+    expect(playbackInfoBodies.last['EnableDirectPlay'], isFalse);
+    expect(playbackInfoBodies.last['MaxStreamingBitrate'], 8000000);
+    expect(playbackInfoBodies.last['SubtitleStreamIndex'], 4);
+    expect(startPlayMethods.last, 'Transcode');
+    expect(backend.openedUrls.last, contains('/Videos/m1/master.m3u8'));
+
+    // Switch back to Direct Play -> stops active burn-in transcode session (ps-3) cleanly.
+    await controller.selectDirectPlay();
+    expect(killedEncodings, contains('ps-3'));
+    expect(controller.isDirectPlaying, isTrue);
+    expect(controller.decodeMode, JellyfinDecodeMode.localHardware);
+    expect(playbackInfoBodies.last['EnableDirectPlay'], isTrue);
+    expect(backend.openedUrls.last, contains('/Videos/m1/stream?Static=true'));
+
+    await controller.stopAndCleanup();
+    expect(killedEncodings, ['ps-3']);
+    controller.dispose();
+  });
+
+  test('automatically falls back to HLS transcode when server rejects Direct Play or engine errors', () async {
+    final playbackInfoBodies = <Map<String, dynamic>>[];
+    var allowDirectPlayFromServer = false;
+    var sessionCounter = 0;
+
+    final mock = MockClient((req) async {
+      final path = req.url.path;
+      if (path == '/System/Info/Public') {
+        return http.Response(
+          jsonEncode({'Id': 's1', 'ServerName': 'NAS', 'Version': '10.10.3'}),
+          200,
+        );
+      }
+      if (path == '/QuickConnect/Enabled') return http.Response('false', 200);
+      if (path == '/Users/AuthenticateByName') {
+        return http.Response(
+          jsonEncode({
+            'AccessToken': 'tok',
+            'ServerId': 's1',
+            'User': {'Id': 'u1', 'Name': 'reine'},
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/PlaybackInfo')) {
+        sessionCounter++;
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        playbackInfoBodies.add(body);
+        final sid = 'ps-$sessionCounter';
+        return http.Response(
+          jsonEncode({
+            'PlaySessionId': sid,
+            'MediaSources': [
+              {
+                'Id': 'src-m1',
+                'Name': 'Main',
+                'Container': 'mkv',
+                'RunTimeTicks': 600 * jellyfinTicksPerSecond,
+                'SupportsDirectPlay':
+                    allowDirectPlayFromServer &&
+                    body['EnableDirectPlay'] == true,
+                'SupportsTranscoding': true,
+                'TranscodingUrl': '/Videos/m1/master.m3u8?PlaySessionId=$sid',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      if (path == '/Sessions/Playing' ||
+          path == '/Sessions/Playing/Progress' ||
+          path == '/Sessions/Playing/Stopped' ||
+          path == '/Videos/ActiveEncodings') {
+        return http.Response('', 204);
+      }
+      return http.Response('Not found', 404);
+    });
+
+    final auth = JellyfinAuthService(
+      httpClient: mock,
+      storageDirProvider: () async => tempDir,
+    );
+    await auth.init();
+    final probe = await auth.probeServer('http://localhost:8096');
+    await auth.loginWithPassword(
+      probe: probe,
+      username: 'reine',
+      password: 'pw',
+    );
+
+    // Case A: Server returns SupportsDirectPlay=false -> immediate HLS fallback.
+    final backendA = _FakePlayerBackend();
+    const item = JellyfinItem(id: 'm1', name: 'Fallback Test', type: 'Movie');
+    final controllerA = JellyfinPlaybackController(
+      auth: auth,
+      initialItem: item,
+      backend: backendA,
+    );
+    await controllerA.start();
+    expect(playbackInfoBodies, hasLength(2));
+    expect(playbackInfoBodies[0]['EnableDirectPlay'], isTrue);
+    expect(playbackInfoBodies[1]['EnableDirectPlay'], isFalse);
+    expect(controllerA.isDirectPlaying, isFalse);
+    expect(controllerA.didFallbackToTranscode, isTrue);
+    expect(backendA.openedUrls.single, contains('/Videos/m1/master.m3u8'));
+    controllerA.dispose();
+
+    // Case B: Direct Play starts, then engine emits error -> automatic HLS fallback.
+    playbackInfoBodies.clear();
+    allowDirectPlayFromServer = true;
+    final backendB = _FakePlayerBackend();
+    final controllerB = JellyfinPlaybackController(
+      auth: auth,
+      initialItem: item,
+      backend: backendB,
+    );
+    await controllerB.start();
+    expect(controllerB.isDirectPlaying, isTrue);
+    expect(playbackInfoBodies, hasLength(1));
+
+    backendB.emitError('Failed to open decoder');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(playbackInfoBodies, hasLength(2));
+    expect(playbackInfoBodies[1]['EnableDirectPlay'], isFalse);
+    expect(controllerB.isDirectPlaying, isFalse);
+    expect(controllerB.didFallbackToTranscode, isTrue);
+    expect(controllerB.engineError, isNull);
+    expect(backendB.openedUrls.last, contains('/Videos/m1/master.m3u8'));
+
+    // A second error during transcode surfaces normally without infinite loop.
+    backendB.emitError('Fatal transcode error');
+    await Future<void>.delayed(Duration.zero);
+    expect(playbackInfoBodies, hasLength(2));
+    expect(controllerB.engineError, 'Fatal transcode error');
+    controllerB.dispose();
   });
 }

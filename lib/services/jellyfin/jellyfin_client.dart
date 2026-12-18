@@ -474,6 +474,9 @@ class JellyfinClient {
     int? subtitleStreamIndex,
     required int maxStreamingBitrate,
     required Map<String, dynamic> deviceProfile,
+    bool enableDirectPlay = false,
+    bool enableDirectStream = false,
+    bool enableTranscoding = true,
   }) async {
     final body = <String, dynamic>{
       'UserId': server.userId,
@@ -484,9 +487,9 @@ class JellyfinClient {
         'StartTimeTicks': startTimeTicks,
       'AudioStreamIndex': ?audioStreamIndex,
       'SubtitleStreamIndex': ?subtitleStreamIndex,
-      'EnableDirectPlay': false,
-      'EnableDirectStream': false,
-      'EnableTranscoding': true,
+      'EnableDirectPlay': enableDirectPlay,
+      'EnableDirectStream': enableDirectStream,
+      'EnableTranscoding': enableTranscoding,
       'AllowVideoStreamCopy': true,
       'AllowAudioStreamCopy': true,
       'DeviceProfile': deviceProfile,
@@ -623,6 +626,26 @@ class JellyfinClient {
     }
     final normalizedPath = trimmed.startsWith('/') ? trimmed : '/$trimmed';
     return '${server.baseUrl}$normalizedPath';
+  }
+
+  String directStreamUrl(
+    JellyfinServerProfile server, {
+    required String itemId,
+    required String mediaSourceId,
+    String? eTag,
+    String? playSessionId,
+  }) {
+    final uri = Uri.parse('${server.baseUrl}/Videos/$itemId/stream').replace(
+      queryParameters: {
+        'Static': 'true',
+        'MediaSourceId': mediaSourceId,
+        'DeviceId': _deviceIdProvider(),
+        if (eTag != null && eTag.isNotEmpty) 'Tag': eTag,
+        if (playSessionId != null && playSessionId.isNotEmpty)
+          'PlaySessionId': playSessionId,
+      },
+    );
+    return uri.toString();
   }
 
   String subtitleUrl(

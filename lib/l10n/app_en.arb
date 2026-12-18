@@ -1251,13 +1251,27 @@
       }
     }
   },
-  "jfPlayerPhase1Badge": "Phase 1 · Server Transcode",
+  "jfPlayerDirectPlayBadge": "Direct Play · Local",
+  "jfPlayerDirectPlayHwBadge": "Direct Play · {hwdec}",
+  "@jfPlayerDirectPlayHwBadge": {
+    "placeholders": {
+      "hwdec": {
+        "type": "String"
+      }
+    }
+  },
+  "jfPlayerTranscodeBadge": "Server Transcode · HLS",
+  "jfPlayerTranscodeFallbackBadge": "Server Transcode · Fallback",
   "jfPlayerAudio": "Audio",
   "jfPlayerSubtitles": "Subtitles",
   "jfPlayerSubtitleOff": "Off",
   "jfPlayerSubExternal": "External",
+  "jfPlayerSubEmbedded": "Embedded",
   "jfPlayerSubBurnIn": "Burn-in",
   "jfPlayerQuality": "Quality",
+  "jfPlayerQualityDirectPlay": "Direct Play (Original)",
+  "jfPlayerQualityDirectTag": "Direct",
+  "jfPlayerQualityTranscodeTag": "Transcode",
   "jfPlayerQualityOriginalLimit": "Up to 40 Mbps",
   "jfPlayerQuality20M": "20 Mbps",
   "jfPlayerQuality8M": "8 Mbps",
@@ -1292,10 +1306,10 @@
   "jfSettingsAutoNextPartHint": "Seamlessly advance through stacked parts (-cd1 / -part1).",
   "jfSettingsDecodingCard": "Decoding Engine",
   "jfSettingsPhase1Mode": "Server-side Transcoding (HLS)",
-  "jfSettingsPhase1ModeSub": "Active · Uses Jellyfin server FFmpeg for universal codec and burn-in support.",
+  "jfSettingsPhase1ModeSub": "Uses Jellyfin server FFmpeg HLS transcoding for universal codec and burn-in support.",
   "jfSettingsPhase2Mode": "Local Hardware Acceleration (Direct Play)",
-  "jfSettingsPhase2ModeSub": "Phase 2 · libmpv D3D11VA / VideoToolbox / VAAPI direct streaming with automatic fallback.",
-  "jfSettingsDecodingFootnote": "Phase 1 relies on server-side transcoding for reliable playback across any Jellyfin client setup. Local hardware-accelerated Direct Play arrives in Phase 2.",
+  "jfSettingsPhase2ModeSub": "Direct Play with libmpv D3D11VA / VideoToolbox / VAAPI hardware decoding and automatic HLS fallback.",
+  "jfSettingsDecodingFootnote": "Direct Play streams original files with zero server transcoding load and instant embedded track switching. Server transcoding applies automatically when Direct Play is unavailable or when a lower bitrate is selected in the player.",
   "jfBadgeActive": "Active",
   "jfSubtitleCount": "{count} SUB",
   "@jfSubtitleCount": {

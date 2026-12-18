@@ -104,7 +104,7 @@ A second pipeline, parallel to organize and sharing only `AiProvider`: product-p
 - Folder refresh re-fetches only pages recorded in the NFO's `<!-- scraped from … -->` comment, applies default merge plans, is serial, and writes one manifest.
 - `test/fixtures/giga_product_7743.html` is real markup pinning duplicated ids and folded/expanded synopsis copies.
 
-Not done yet: recipe import/export, feeding scraped title/year into organize, and Phase 2 local hardware-accelerated Jellyfin Direct Play (M5). The full list is `docs/spec/ui-redesign/backlog.md`.
+Not done yet: recipe import/export and feeding scraped title/year into organize. The full list is `docs/spec/ui-redesign/backlog.md`.
 
 ### Persistence
 
@@ -152,7 +152,7 @@ Read [rendering-and-theming.md](../../docs/architecture/rendering-and-theming.md
 
 ### media_kit
 
-Used for local video previews in [preview_dialog.dart](../../lib/widgets/dialogs/preview_dialog.dart) and streaming playback in [jellyfin_player_screen.dart](../../lib/widgets/library/jellyfin_player_screen.dart) via [MediaKitVideoBackend](../../lib/services/jellyfin/jellyfin_playback_controller.dart), plus `MediaKit.ensureInitialized()` in `main()`. Phase 1 uses Jellyfin server-side HLS transcoding with `SubtitleTrack.uri` for external text subtitles and server burn-in (`SubtitleMethod: Encode`) for bitmap subtitles. [JellyfinStreamProxy](../../lib/services/jellyfin/jellyfin_stream_proxy.dart) runs HTTPS loopback proxying in a dedicated background `Isolate` off the UI thread, and the player HUD avoids live `BackdropFilter` passes over active video frames. Migrating to `video_player` was evaluated and rejected (no official Windows/Linux support; Media Foundation can't play what the host lacks codecs for) — don't revisit without new information.
+Used for local video previews in [preview_dialog.dart](../../lib/widgets/dialogs/preview_dialog.dart) and streaming playback in [jellyfin_player_screen.dart](../../lib/widgets/library/jellyfin_player_screen.dart) via [MediaKitVideoBackend](../../lib/services/jellyfin/jellyfin_playback_controller.dart), plus `MediaKit.ensureInitialized()` in `main()`. `LocalHardwarePlaybackStrategy` (default) uses Jellyfin Direct Play (`/Videos/{id}/stream?Static=true`) with `libmpv` hardware acceleration (`hwdec=auto-safe`, observing `hwdec-current`) and instant local embedded/external audio and subtitle switching, falling back automatically to `ServerTranscodePlaybackStrategy` (HLS transcoding with `SubtitleTrack.uri` for external text subtitles and `SubtitleMethod: Encode` burn-in for bitmap subtitles) if the server rejects Direct Play or engine decoding fails. [JellyfinStreamProxy](../../lib/services/jellyfin/jellyfin_stream_proxy.dart) runs HTTPS loopback proxying in a dedicated background `Isolate` off the UI thread, and the player HUD avoids live `BackdropFilter` passes over active video frames. Migrating to `video_player` was evaluated and rejected (no official Windows/Linux support; Media Foundation can't play what the host lacks codecs for) — don't revisit without new information.
 
 ### Thumbnails
 

@@ -3121,7 +3121,18 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get jfPlayerPhase1Badge => '第一期 · 服务端转码';
+  String get jfPlayerDirectPlayBadge => '原画直出 · 本地解码';
+
+  @override
+  String jfPlayerDirectPlayHwBadge(String hwdec) {
+    return '原画直出 · $hwdec';
+  }
+
+  @override
+  String get jfPlayerTranscodeBadge => '服务端转码 · HLS';
+
+  @override
+  String get jfPlayerTranscodeFallbackBadge => '服务端转码 · 自动回退';
 
   @override
   String get jfPlayerAudio => '音轨';
@@ -3136,10 +3147,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get jfPlayerSubExternal => '外挂直载';
 
   @override
+  String get jfPlayerSubEmbedded => '内封直出';
+
+  @override
   String get jfPlayerSubBurnIn => '服务端烧录';
 
   @override
   String get jfPlayerQuality => '画质码率';
+
+  @override
+  String get jfPlayerQualityDirectPlay => '原画直出 (Direct Play)';
+
+  @override
+  String get jfPlayerQualityDirectTag => '免转码';
+
+  @override
+  String get jfPlayerQualityTranscodeTag => '转码';
 
   @override
   String get jfPlayerQualityOriginalLimit => '最高 40 Mbps';
@@ -3227,18 +3250,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get jfSettingsPhase1ModeSub =>
-      '当前启用 · 由 Jellyfin 服务端 FFmpeg 转码，兼容各类编码与字幕烧录。';
+      '由 Jellyfin 服务端 FFmpeg 转码为 HLS 流，兼容各类编码与带宽受限场景。';
 
   @override
   String get jfSettingsPhase2Mode => '本地硬件加速直连解码（Direct Play）';
 
   @override
   String get jfSettingsPhase2ModeSub =>
-      '第二期规划 · libmpv D3D11VA / VideoToolbox / VAAPI 原盘直连与自动回退。';
+      '原画直出配合 libmpv D3D11VA / VideoToolbox / VAAPI 本地硬解，失败时自动回退服务端转码。';
 
   @override
   String get jfSettingsDecodingFootnote =>
-      '第一期优先采用服务端转码，确保任意片源稳定起播与字幕渲染；本地硬件加速直连将于第二期开放。';
+      '原画直出直接拉取原始媒体流，服务端零转码负载且支持内封音轨/字幕秒切；无法直出或在播放器中选择更低码率时自动切换为服务端转码。';
 
   @override
   String get jfBadgeActive => '当前启用';

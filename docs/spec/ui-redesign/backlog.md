@@ -12,7 +12,7 @@
 
 | # | 来源 | 设计稿要的 | 现在的样子 | 缺什么 |
 |---|---|---|---|---|
-| B1 | 03.2 | **媒体库分区**：海报网格、筛选 chips、剧集详情页 | 第一期（M1–M4）已按 Jellyfin 客户端模式落地（`LibraryShell` / `MediaDetailScreen` / `JellyfinPlayerScreen`） | 第二期（M5）：本地硬件加速直连解码（Direct Play + `hwdec=auto-safe`），详见 [jellyfin-library-spec.md](../jellyfin-library-spec.md) |
+| B1 | 03.2 | **媒体库分区**：海报网格、筛选 chips、剧集详情页 | 第一期（M1–M4）与第二期（M5：本地硬件加速直连解码 Direct Play + `hwdec=auto-safe`）均已落地（`LibraryShell` / `MediaDetailScreen` / `JellyfinPlayerScreen`），详见 [jellyfin-library-spec.md](../jellyfin-library-spec.md) | 已完成（可关闭） |
 | B2 | 03.3 | 空状态的**「连接 NAS」** | 按钮画出来但禁用，tooltip 写「即将推出」 | 应用只做本地文件系统操作；连 NAS 意味着挂载管理与凭据存储 |
 | B3 | 05.1 | **命名规则编辑器**可编辑模板（`{title} {year}` 拖拽） | `rename_rule_dialog` 只读展示内置约定 + 实时预览 | 路径由 `JellyfinNaming` 按规则生成，没有用户模板系统。引入模板要同时改 organize agent 的契约（模型仍不得命名路径） |
 | B4 | 05.2 | 预览的**「海报视图」**第三视图 | 只有列表；视图切换器暂不提供第三段 | 需要 B1 的海报来源 |

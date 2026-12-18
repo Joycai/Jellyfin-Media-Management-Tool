@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jellyfin_media_management_tool/l10n/app_localizations.dart';
 import 'package:jellyfin_media_management_tool/services/jellyfin/jellyfin_auth_service.dart';
+import 'package:jellyfin_media_management_tool/services/jellyfin/jellyfin_models.dart';
 import 'package:jellyfin_media_management_tool/theme/app_theme.dart';
 import 'package:jellyfin_media_management_tool/widgets/settings/settings_jellyfin_section.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,7 +22,7 @@ void main() {
   });
 
   testWidgets(
-    'renders Jellyfin settings with Phase 1 active and Phase 2 coming soon',
+    'renders Jellyfin settings and persists decode mode and bitrate selection',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -58,7 +59,17 @@ void main() {
         find.text('Local Hardware Acceleration (Direct Play)'),
         findsOneWidget,
       );
-      expect(find.text('Coming soon'), findsWidgets);
+      expect(find.text('Coming soon'), findsNothing);
+      expect(auth.playbackPrefs.decodeMode, JellyfinDecodeMode.localHardware);
+
+      // Tapping Server-side Transcoding persists the decode mode choice.
+      await tester.tap(find.text('Server-side Transcoding (HLS)'));
+      await tester.pumpAndSettle();
+      expect(auth.playbackPrefs.decodeMode, JellyfinDecodeMode.serverTranscode);
+
+      await tester.tap(find.text('Local Hardware Acceleration (Direct Play)'));
+      await tester.pumpAndSettle();
+      expect(auth.playbackPrefs.decodeMode, JellyfinDecodeMode.localHardware);
 
       // Selecting a bitrate preset persists through JellyfinAuthService.
       await tester.tap(find.text('8 Mbps'));

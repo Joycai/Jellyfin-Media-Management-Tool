@@ -5667,11 +5667,29 @@ abstract class AppLocalizations {
   /// **'{minutes} min'**
   String jfMinutes(int minutes);
 
-  /// No description provided for @jfPlayerPhase1Badge.
+  /// No description provided for @jfPlayerDirectPlayBadge.
   ///
   /// In en, this message translates to:
-  /// **'Phase 1 · Server Transcode'**
-  String get jfPlayerPhase1Badge;
+  /// **'Direct Play · Local'**
+  String get jfPlayerDirectPlayBadge;
+
+  /// No description provided for @jfPlayerDirectPlayHwBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Play · {hwdec}'**
+  String jfPlayerDirectPlayHwBadge(String hwdec);
+
+  /// No description provided for @jfPlayerTranscodeBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Server Transcode · HLS'**
+  String get jfPlayerTranscodeBadge;
+
+  /// No description provided for @jfPlayerTranscodeFallbackBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Server Transcode · Fallback'**
+  String get jfPlayerTranscodeFallbackBadge;
 
   /// No description provided for @jfPlayerAudio.
   ///
@@ -5697,6 +5715,12 @@ abstract class AppLocalizations {
   /// **'External'**
   String get jfPlayerSubExternal;
 
+  /// No description provided for @jfPlayerSubEmbedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded'**
+  String get jfPlayerSubEmbedded;
+
   /// No description provided for @jfPlayerSubBurnIn.
   ///
   /// In en, this message translates to:
@@ -5708,6 +5732,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Quality'**
   String get jfPlayerQuality;
+
+  /// No description provided for @jfPlayerQualityDirectPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Play (Original)'**
+  String get jfPlayerQualityDirectPlay;
+
+  /// No description provided for @jfPlayerQualityDirectTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct'**
+  String get jfPlayerQualityDirectTag;
+
+  /// No description provided for @jfPlayerQualityTranscodeTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcode'**
+  String get jfPlayerQualityTranscodeTag;
 
   /// No description provided for @jfPlayerQualityOriginalLimit.
   ///
@@ -5874,7 +5916,7 @@ abstract class AppLocalizations {
   /// No description provided for @jfSettingsPhase1ModeSub.
   ///
   /// In en, this message translates to:
-  /// **'Active · Uses Jellyfin server FFmpeg for universal codec and burn-in support.'**
+  /// **'Uses Jellyfin server FFmpeg HLS transcoding for universal codec and burn-in support.'**
   String get jfSettingsPhase1ModeSub;
 
   /// No description provided for @jfSettingsPhase2Mode.
@@ -5886,13 +5928,13 @@ abstract class AppLocalizations {
   /// No description provided for @jfSettingsPhase2ModeSub.
   ///
   /// In en, this message translates to:
-  /// **'Phase 2 · libmpv D3D11VA / VideoToolbox / VAAPI direct streaming with automatic fallback.'**
+  /// **'Direct Play with libmpv D3D11VA / VideoToolbox / VAAPI hardware decoding and automatic HLS fallback.'**
   String get jfSettingsPhase2ModeSub;
 
   /// No description provided for @jfSettingsDecodingFootnote.
   ///
   /// In en, this message translates to:
-  /// **'Phase 1 relies on server-side transcoding for reliable playback across any Jellyfin client setup. Local hardware-accelerated Direct Play arrives in Phase 2.'**
+  /// **'Direct Play streams original files with zero server transcoding load and instant embedded track switching. Server transcoding applies automatically when Direct Play is unavailable or when a lower bitrate is selected in the player.'**
   String get jfSettingsDecodingFootnote;
 
   /// No description provided for @jfBadgeActive.

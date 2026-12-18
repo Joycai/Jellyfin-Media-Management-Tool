@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../services/jellyfin/jellyfin_auth_service.dart';
+import '../../services/jellyfin/jellyfin_models.dart';
 import '../../theme/design_tokens.dart';
 import '../glass/glass_segmented.dart';
 import '../library/jellyfin_connect_dialog.dart';
@@ -12,7 +13,7 @@ import 'settings_controls.dart';
 /// Settings → Jellyfin section (`jellyfin-library-spec.md`).
 ///
 /// Row 1: Server connection management | Default transcoding bitrate & auto-play.
-/// Row 2: Decoding engine (Phase 1 active HLS + Phase 2 Local HWAccel placeholder).
+/// Row 2: Decoding engine (Local HWAccel Direct Play / Server HLS Transcode).
 class JellyfinSection extends StatelessWidget {
   const JellyfinSection({super.key});
 
@@ -174,29 +175,65 @@ class _DecodingEngineCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final t = context.tokens;
+    final auth = context.watch<JellyfinAuthService>();
+    final prefs = auth.playbackPrefs;
+    final isHw = prefs.decodeMode == JellyfinDecodeMode.localHardware;
+    final isTranscode = prefs.decodeMode == JellyfinDecodeMode.serverTranscode;
+
+    Widget buildModeRow({
+      required JellyfinDecodeMode mode,
+      required IconData icon,
+      required Color iconTint,
+      required String title,
+      required String subtitle,
+      required bool active,
+    }) {
+      return Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.button),
+          hoverColor: t.hoverOverlay,
+          onTap: () =>
+              auth.updatePlaybackPrefs(prefs.copyWith(decodeMode: mode)),
+          child: SettingsRow(
+            leading: SettingsRowIcon(icon, tint: iconTint),
+            title: title,
+            subtitle: subtitle,
+            subtitleMono: false,
+            trailing: [
+              if (active)
+                AppTag(label: l10n.jfBadgeActive, color: t.success)
+              else
+                Icon(
+                  Icons.radio_button_unchecked_rounded,
+                  size: 16,
+                  color: t.textMuted,
+                ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return SettingsRowsCard(
-      header: SettingsCardHeader(
-        l10n.jfSettingsDecodingCard,
-        trailing: SettingsSoonTag(l10n.comingSoon),
-      ),
+      header: SettingsCardHeader(l10n.jfSettingsDecodingCard),
       footer: SettingsFootnote(l10n.jfSettingsDecodingFootnote),
       children: [
-        SettingsRow(
-          leading: SettingsRowIcon(Icons.cloud_done_outlined, tint: t.success),
+        buildModeRow(
+          mode: JellyfinDecodeMode.localHardware,
+          icon: Icons.memory_rounded,
+          iconTint: isHw ? t.success : t.ai,
+          title: l10n.jfSettingsPhase2Mode,
+          subtitle: l10n.jfSettingsPhase2ModeSub,
+          active: isHw,
+        ),
+        buildModeRow(
+          mode: JellyfinDecodeMode.serverTranscode,
+          icon: Icons.cloud_done_outlined,
+          iconTint: isTranscode ? t.success : t.accent,
           title: l10n.jfSettingsPhase1Mode,
           subtitle: l10n.jfSettingsPhase1ModeSub,
-          subtitleMono: false,
-          trailing: [AppTag(label: l10n.jfBadgeActive, color: t.success)],
-        ),
-        SettingsPlaceholder(
-          child: SettingsRow(
-            leading: SettingsRowIcon(Icons.memory_rounded, tint: t.ai),
-            title: l10n.jfSettingsPhase2Mode,
-            subtitle: l10n.jfSettingsPhase2ModeSub,
-            subtitleMono: false,
-            trailing: [SettingsSoonTag(l10n.comingSoon)],
-          ),
+          active: isTranscode,
         ),
       ],
     );

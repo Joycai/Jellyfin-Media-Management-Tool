@@ -18,7 +18,8 @@ import '../shell/window_state.dart';
 import '../ui/app_controls.dart';
 
 /// Full-page Infuse-style video player built on [JellyfinPlaybackController]
-/// and `media_kit_video` [Video] canvas (Phase 1 HLS server transcoding).
+/// and `media_kit_video` [Video] canvas (Direct Play + local hardware decoding
+/// with HLS server transcoding fallback).
 class JellyfinPlayerScreen extends StatefulWidget {
   final JellyfinItem initialItem;
   final List<JellyfinItem>? partQueue;
@@ -252,9 +253,13 @@ class _JellyfinPlayerScreenState extends State<JellyfinPlayerScreen> {
             value: s.index,
             icon: Icons.closed_caption_rounded,
             label: s.readableTitle,
-            trailing: s.isBitmapSubtitleStream
-                ? l10n.jfPlayerSubBurnIn
-                : l10n.jfPlayerSubExternal,
+            trailing: _controller.isDirectPlaying
+                ? (s.isExternal
+                      ? l10n.jfPlayerSubExternal
+                      : l10n.jfPlayerSubEmbedded)
+                : (s.isBitmapSubtitleStream
+                      ? l10n.jfPlayerSubBurnIn
+                      : l10n.jfPlayerSubExternal),
             selected: _controller.selectedSubtitleStreamIndex == s.index,
           ),
       ],
@@ -276,19 +281,35 @@ class _JellyfinPlayerScreenState extends State<JellyfinPlayerScreen> {
     final picked = await showGlassMenu<int>(
       context,
       globalPosition: anchor,
+      minWidth: 260,
       items: [
         glassMenuHeader(context, l10n.jfPlayerQuality),
+        glassMenuItem(
+          context,
+          value: 0,
+          icon: Icons.bolt_rounded,
+          label: l10n.jfPlayerQualityDirectPlay,
+          trailing: l10n.jfPlayerQualityDirectTag,
+          selected: _controller.isDirectPlaying,
+        ),
+        glassMenuDivider(context),
         for (final (bps, label) in options)
           glassMenuItem(
             context,
             value: bps,
             icon: Icons.hd_outlined,
             label: label,
-            selected: _controller.maxStreamingBitrate == bps,
+            trailing: l10n.jfPlayerQualityTranscodeTag,
+            selected:
+                !_controller.isDirectPlaying &&
+                _controller.maxStreamingBitrate == bps,
           ),
       ],
     );
-    if (picked != null) {
+    if (picked == null) return;
+    if (picked == 0) {
+      await _controller.selectDirectPlay();
+    } else {
       await _controller.selectBitrate(picked);
     }
   }
@@ -568,6 +589,11 @@ class _JellyfinPlayerScreenState extends State<JellyfinPlayerScreen> {
                                       item: item,
                                       partIndex: _controller.currentPartIndex,
                                       partCount: _controller.partQueue.length,
+                                      isDirectPlaying:
+                                          _controller.isDirectPlaying,
+                                      activeHwdec: _controller.activeHwdec,
+                                      didFallbackToTranscode:
+                                          _controller.didFallbackToTranscode,
                                       onBack: _exitPlayer,
                                       window: window,
                                     ),
@@ -638,6 +664,9 @@ class _PlayerTopBar extends StatelessWidget {
   final JellyfinItem item;
   final int partIndex;
   final int partCount;
+  final bool isDirectPlaying;
+  final String? activeHwdec;
+  final bool didFallbackToTranscode;
   final VoidCallback onBack;
   final WindowStateNotifier window;
 
@@ -645,6 +674,9 @@ class _PlayerTopBar extends StatelessWidget {
     required this.item,
     required this.partIndex,
     required this.partCount,
+    required this.isDirectPlaying,
+    required this.activeHwdec,
+    required this.didFallbackToTranscode,
     required this.onBack,
     required this.window,
   });
@@ -659,6 +691,20 @@ class _PlayerTopBar extends StatelessWidget {
       item.name,
       if (partCount > 1) l10n.jfDetailPartLabel(partIndex + 1),
     ].join(' · ');
+    final String badgeLabel;
+    final Color badgeColor;
+    if (isDirectPlaying) {
+      badgeColor = t.success;
+      badgeLabel = activeHwdec != null
+          ? l10n.jfPlayerDirectPlayHwBadge(activeHwdec!.toUpperCase())
+          : l10n.jfPlayerDirectPlayBadge;
+    } else if (didFallbackToTranscode) {
+      badgeColor = t.warning;
+      badgeLabel = l10n.jfPlayerTranscodeFallbackBadge;
+    } else {
+      badgeColor = t.accent;
+      badgeLabel = l10n.jfPlayerTranscodeBadge;
+    }
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -707,11 +753,7 @@ class _PlayerTopBar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.md),
-                AppTag(
-                  label: l10n.jfPlayerPhase1Badge,
-                  color: t.accent,
-                  mono: true,
-                ),
+                AppTag(label: badgeLabel, color: badgeColor, mono: true),
                 const AppVerticalDivider(),
                 WindowCaptionButtons(window: window),
               ],

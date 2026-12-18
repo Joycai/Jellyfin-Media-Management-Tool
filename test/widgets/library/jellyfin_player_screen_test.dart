@@ -24,8 +24,10 @@ class _WidgetFakeBackend implements JellyfinPlayerBackend {
   final _buffering = StreamController<bool>.broadcast();
   final _completed = StreamController<bool>.broadcast();
   final _error = StreamController<String>.broadcast();
+  final _hwdec = StreamController<String?>.broadcast();
 
   void emitPosition(Duration p) => _pos.add(p);
+  void emitHwdec(String? hwdec) => _hwdec.add(hwdec);
 
   @override
   VideoController? get videoController => null;
@@ -41,6 +43,8 @@ class _WidgetFakeBackend implements JellyfinPlayerBackend {
   Stream<bool> get completedStream => _completed.stream;
   @override
   Stream<String> get errorStream => _error.stream;
+  @override
+  Stream<String?> get hwdecStream => _hwdec.stream;
 
   @override
   Future<void> openMedia(
@@ -59,6 +63,10 @@ class _WidgetFakeBackend implements JellyfinPlayerBackend {
   @override
   Future<void> setRate(double rate) async {}
   @override
+  Future<void> setEmbeddedAudioTrack(int trackNumber) async {}
+  @override
+  Future<void> setEmbeddedSubtitleTrack(int trackNumber) async {}
+  @override
   Future<void> setExternalSubtitle(
     String url, {
     String? title,
@@ -76,6 +84,7 @@ class _WidgetFakeBackend implements JellyfinPlayerBackend {
     await _buffering.close();
     await _completed.close();
     await _error.close();
+    await _hwdec.close();
   }
 }
 
@@ -86,7 +95,78 @@ void main() {
     fs = newMemoryFs();
   });
 
-  testWidgets('renders Phase 1 Server Transcode badge and HUD track controls', (
+  testWidgets(
+    'renders Server Transcode badge, Quality Direct Play menu, and HUD controls',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final auth = JellyfinAuthService(
+        fileSystem: fs,
+        storageDirProvider: () async => fs.directory('/work'),
+      );
+      await auth.init();
+
+      const item = JellyfinItem(
+        id: 'm1',
+        name: 'Spirited Away',
+        type: 'Movie',
+        runTimeTicks: 7500 * jellyfinTicksPerSecond,
+        chapters: [
+          JellyfinChapter(startPositionTicks: 0, name: 'Opening'),
+          JellyfinChapter(
+            startPositionTicks: 1800 * jellyfinTicksPerSecond,
+            name: 'Bathhouse',
+          ),
+        ],
+      );
+
+      final backend = _WidgetFakeBackend();
+      final controller = JellyfinPlaybackController(
+        auth: auth,
+        initialItem: item,
+        backend: backend,
+        strategy: const ServerTranscodePlaybackStrategy(),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('en')],
+          theme: AppTheme.dark(),
+          home: JellyfinPlayerScreen(initialItem: item, controller: controller),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Spirited Away'), findsOneWidget);
+      expect(find.text('Server Transcode · HLS'), findsOneWidget);
+      expect(find.text('Chapters'), findsOneWidget);
+      expect(find.text('Subtitles'), findsOneWidget);
+      expect(find.text('Quality'), findsOneWidget);
+      // Avoid live BackdropFilter passes over dynamic video frames.
+      expect(find.byType(BackdropFilter), findsNothing);
+
+      backend.emitPosition(const Duration(seconds: 45));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('0:45'), findsOneWidget);
+
+      await tester.tap(find.text('Quality'));
+      await tester.pumpAndSettle();
+      expect(find.text('Direct Play (Original)'), findsOneWidget);
+      expect(find.text('Up to 40 Mbps'), findsOneWidget);
+      expect(find.text('8 Mbps'), findsOneWidget);
+    },
+  );
+
+  testWidgets('updates hwdec badge when hwdecStream emits hardware decoder', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1280, 800));
@@ -98,20 +178,7 @@ void main() {
     );
     await auth.init();
 
-    const item = JellyfinItem(
-      id: 'm1',
-      name: 'Spirited Away',
-      type: 'Movie',
-      runTimeTicks: 7500 * jellyfinTicksPerSecond,
-      chapters: [
-        JellyfinChapter(startPositionTicks: 0, name: 'Opening'),
-        JellyfinChapter(
-          startPositionTicks: 1800 * jellyfinTicksPerSecond,
-          name: 'Bathhouse',
-        ),
-      ],
-    );
-
+    const item = JellyfinItem(id: 'm1', name: '4K Test', type: 'Movie');
     final backend = _WidgetFakeBackend();
     final controller = JellyfinPlaybackController(
       auth: auth,
@@ -135,17 +202,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Spirited Away'), findsOneWidget);
-    expect(find.text('Phase 1 · Server Transcode'), findsOneWidget);
-    expect(find.text('Chapters'), findsOneWidget);
-    expect(find.text('Subtitles'), findsOneWidget);
-    expect(find.text('Quality'), findsOneWidget);
-    // Avoid live BackdropFilter passes over dynamic video frames.
-    expect(find.byType(BackdropFilter), findsNothing);
-
-    backend.emitPosition(const Duration(seconds: 45));
+    backend.emitHwdec('d3d11va');
     await tester.pump();
-    await tester.pump();
-    expect(find.text('0:45'), findsOneWidget);
+    expect(controller.activeHwdec, 'd3d11va');
   });
 }

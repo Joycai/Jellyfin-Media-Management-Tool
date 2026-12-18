@@ -38,7 +38,7 @@ enum JellyfinDecodeMode {
     for (final mode in JellyfinDecodeMode.values) {
       if (mode.wireValue == value) return mode;
     }
-    return JellyfinDecodeMode.serverTranscode;
+    return JellyfinDecodeMode.localHardware;
   }
 }
 
@@ -49,7 +49,7 @@ class JellyfinPlaybackPrefs {
   final bool autoPlayNextPart;
 
   const JellyfinPlaybackPrefs({
-    this.decodeMode = JellyfinDecodeMode.serverTranscode,
+    this.decodeMode = JellyfinDecodeMode.localHardware,
     this.maxStreamingBitrate = 20000000,
     this.autoPlayNextEpisode = true,
     this.autoPlayNextPart = true,
@@ -500,6 +500,8 @@ class JellyfinMediaSource {
   final bool supportsDirectPlay;
   final bool supportsDirectStream;
   final bool supportsTranscoding;
+  final String? eTag;
+  final String? directStreamUrl;
   final String? transcodingUrl;
   final int? defaultAudioStreamIndex;
   final int? defaultSubtitleStreamIndex;
@@ -516,6 +518,8 @@ class JellyfinMediaSource {
     this.supportsDirectPlay = false,
     this.supportsDirectStream = false,
     this.supportsTranscoding = true,
+    this.eTag,
+    this.directStreamUrl,
     this.transcodingUrl,
     this.defaultAudioStreamIndex,
     this.defaultSubtitleStreamIndex,
@@ -568,6 +572,8 @@ class JellyfinMediaSource {
       supportsDirectPlay: (json['SupportsDirectPlay'] as bool?) ?? false,
       supportsDirectStream: (json['SupportsDirectStream'] as bool?) ?? false,
       supportsTranscoding: (json['SupportsTranscoding'] as bool?) ?? true,
+      eTag: json['ETag'] as String?,
+      directStreamUrl: json['DirectStreamUrl'] as String?,
       transcodingUrl: json['TranscodingUrl'] as String?,
       defaultAudioStreamIndex: (json['DefaultAudioStreamIndex'] as num?)
           ?.toInt(),

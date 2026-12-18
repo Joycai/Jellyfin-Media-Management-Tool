@@ -3247,7 +3247,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get jfPlayerPhase1Badge => 'Phase 1 · Server Transcode';
+  String get jfPlayerDirectPlayBadge => 'Direct Play · Local';
+
+  @override
+  String jfPlayerDirectPlayHwBadge(String hwdec) {
+    return 'Direct Play · $hwdec';
+  }
+
+  @override
+  String get jfPlayerTranscodeBadge => 'Server Transcode · HLS';
+
+  @override
+  String get jfPlayerTranscodeFallbackBadge => 'Server Transcode · Fallback';
 
   @override
   String get jfPlayerAudio => 'Audio';
@@ -3262,10 +3273,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get jfPlayerSubExternal => 'External';
 
   @override
+  String get jfPlayerSubEmbedded => 'Embedded';
+
+  @override
   String get jfPlayerSubBurnIn => 'Burn-in';
 
   @override
   String get jfPlayerQuality => 'Quality';
+
+  @override
+  String get jfPlayerQualityDirectPlay => 'Direct Play (Original)';
+
+  @override
+  String get jfPlayerQualityDirectTag => 'Direct';
+
+  @override
+  String get jfPlayerQualityTranscodeTag => 'Transcode';
 
   @override
   String get jfPlayerQualityOriginalLimit => 'Up to 40 Mbps';
@@ -3354,7 +3377,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get jfSettingsPhase1ModeSub =>
-      'Active · Uses Jellyfin server FFmpeg for universal codec and burn-in support.';
+      'Uses Jellyfin server FFmpeg HLS transcoding for universal codec and burn-in support.';
 
   @override
   String get jfSettingsPhase2Mode =>
@@ -3362,11 +3385,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get jfSettingsPhase2ModeSub =>
-      'Phase 2 · libmpv D3D11VA / VideoToolbox / VAAPI direct streaming with automatic fallback.';
+      'Direct Play with libmpv D3D11VA / VideoToolbox / VAAPI hardware decoding and automatic HLS fallback.';
 
   @override
   String get jfSettingsDecodingFootnote =>
-      'Phase 1 relies on server-side transcoding for reliable playback across any Jellyfin client setup. Local hardware-accelerated Direct Play arrives in Phase 2.';
+      'Direct Play streams original files with zero server transcoding load and instant embedded track switching. Server transcoding applies automatically when Direct Play is unavailable or when a lower bitrate is selected in the player.';
 
   @override
   String get jfBadgeActive => 'Active';
