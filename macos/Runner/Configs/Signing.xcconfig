@@ -1,0 +1,15 @@
+// Release signing defaults: Developer ID Application + Hardened Runtime + secure timestamp.
+// For CI or local Release builds without a Developer ID certificate, create
+// macos/Runner/Configs/Signing.local.xcconfig (gitignored) with:
+//   CODE_SIGN_STYLE = Automatic
+//   DEVELOPMENT_TEAM =
+//   CODE_SIGN_IDENTITY = -
+//   OTHER_CODE_SIGN_FLAGS =
+CODE_SIGN_STYLE = Manual
+DEVELOPMENT_TEAM = H9WK585493
+CODE_SIGN_IDENTITY = Developer ID Application
+ENABLE_HARDENED_RUNTIME = YES
+CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO
+OTHER_CODE_SIGN_FLAGS = --timestamp
+
+#include? "Signing.local.xcconfig"
