@@ -30,10 +30,17 @@ Platform notes:
 - **Windows and macOS** bundle libmpv already.
 - **macOS** still resolves `media_kit` through CocoaPods. `macos/Podfile` and
   `macos/Podfile.lock` are checked in and required. The build-time warning
-  about plugins not supporting Swift Package Manager is expected. Use
-  [`scripts/sign_macos.sh`](scripts/sign_macos.sh) for local Developer ID
-  signing and notarization; [`.github/workflows/release.yml`](.github/workflows/release.yml)
-  runs it automatically when `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`,
+  about plugins not supporting Swift Package Manager is expected. macOS Release
+  builds default to Developer ID Application signing with Hardened Runtime via
+  `macos/Runner/Configs/Signing.xcconfig`. To run a local Release build without
+  a Developer ID certificate, create the gitignored
+  `macos/Runner/Configs/Signing.local.xcconfig` with `CODE_SIGN_STYLE = Automatic`,
+  empty `DEVELOPMENT_TEAM`, `CODE_SIGN_IDENTITY = -`, and empty
+  `OTHER_CODE_SIGN_FLAGS`. Use
+  [`scripts/sign_macos.sh`](scripts/sign_macos.sh) for local inside-out
+  Developer ID signing and notarization;
+  [`.github/workflows/release.yml`](.github/workflows/release.yml) runs it
+  automatically when `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`,
   `MACOS_SIGN_IDENTITY`, and Apple notarization secrets are configured.
 
 ## The three gates

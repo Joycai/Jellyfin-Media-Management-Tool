@@ -63,5 +63,15 @@ jobs:
       - name: Install dependencies
         run: flutter pub get --enforce-lockfile
 
+      - name: Configure ad-hoc macOS signing for CI
+        if: matrix.target == 'macos'
+        run: |
+          cat > macos/Runner/Configs/Signing.local.xcconfig <<'EOF'
+          CODE_SIGN_STYLE = Automatic
+          DEVELOPMENT_TEAM =
+          CODE_SIGN_IDENTITY = -
+          OTHER_CODE_SIGN_FLAGS =
+          EOF
+
       - name: Build
         run: flutter build ${{ matrix.target }} --release
